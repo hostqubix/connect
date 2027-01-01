@@ -366,6 +366,65 @@ function sanitizeConnectorKey(connectorKey: string): string {
   return connectorKey.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
+/**
+ * Discovers live OS PIDs running cloudflared specifically with this connector's
+ * protected token file. Never matches unrelated cloudflared processes.
+ */
+export function findRunningConnectorPids(connectorKey: string): number[] {
+  const safeKey = sanitizeConnectorKey(connectorKey);
+  const tokenMarker = `${safeKey}.token`;
+  const pids = new Set<number>();
+
+  try {
+    if (process.platform === 'win32') {
+      const res = spawnSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-Command',
+          `Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" | Where-Object { $_.CommandLine -like '*${tokenMarker}*' } | Select-Object -ExpandProperty ProcessId`,
+        ],
+        { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      if (res.status === 0 && res.stdout) {
+        for (const line of res.stdout.split(/\r?\n/)) {
+          const n = Number(line.trim());
+          if (Number.isInteger(n) && n > 0 && n !== process.pid) pids.add(n);
+        }
+      }
+    } else {
+      const res = spawnSync('ps', ['-eo', 'pid=,args='], {
+        encoding: 'utf8',
+        timeout: 4000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      if (res.status === 0 && res.stdout) {
+        for (const line of res.stdout.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          const spIdx = trimmed.search(/\s/);
+          if (spIdx <= 0) continue;
+          const pid = Number(trimmed.slice(0, spIdx));
+          const args = trimmed.slice(spIdx + 1);
+          if (
+            Number.isInteger(pid) &&
+            pid > 0 &&
+            pid !== process.pid &&
+            /\bcloudflared(\s|$)/.test(args) &&
+            args.includes('--token-file') &&
+            args.includes(tokenMarker)
+          ) {
+            pids.add(pid);
+          }
+        }
+      }
+    }
+  } catch {
+    // non-fatal best-effort orphan detection
+  }
+
+  return Array.from(pids);
+}
+
 export function getConnectorLogPath(connectorKey: string): string {
   const paths = ensureAppDirectories();
   return path.join(paths.logsDir, `connector-${sanitizeConnectorKey(connectorKey)}.log`);
@@ -594,11 +653,18 @@ export function stopManagedConnector(connectorServiceId: string): void {
     .where(eq(cloudflaredServices.id, connectorServiceId))
     .get();
   if (!svc) throw new Error('Connector service record not found.');
+  const pidsToStop = new Set<number>();
   if (svc.pid && isPidAlive(svc.pid)) {
-    terminatePidGracefully(svc.pid, false);
-    if (!waitForPidExit(svc.pid, 2000)) {
-      terminatePidGracefully(svc.pid, true);
-      waitForPidExit(svc.pid, 1000);
+    pidsToStop.add(svc.pid);
+  }
+  for (const orphanPid of findRunningConnectorPids(svc.connectorKey)) {
+    pidsToStop.add(orphanPid);
+  }
+  for (const pid of pidsToStop) {
+    terminatePidGracefully(pid, false);
+    if (!waitForPidExit(pid, 2000)) {
+      terminatePidGracefully(pid, true);
+      waitForPidExit(pid, 1000);
     }
   }
   db.update(cloudflaredServices)
@@ -622,7 +688,26 @@ export function reconcileConnectorStates(): number {
   const services = db.select().from(cloudflaredServices).all();
   let updated = 0;
   for (const svc of services) {
-    if (svc.status === 'running' && (!svc.pid || !isPidAlive(svc.pid))) {
+    const storedAlive = Boolean(svc.pid && isPidAlive(svc.pid));
+    if (storedAlive) continue;
+
+    // Re-attach orphaned live cloudflared connector matching this exact token file
+    const orphanPids = findRunningConnectorPids(svc.connectorKey);
+    if (orphanPids.length > 0) {
+      db.update(cloudflaredServices)
+        .set({
+          status: 'running',
+          pid: orphanPids[0]!,
+          lastError: null,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(cloudflaredServices.id, svc.id))
+        .run();
+      updated++;
+      continue;
+    }
+
+    if (svc.status === 'running') {
       const tail = getConnectorLogTail(svc.connectorKey);
       const errDetail = extractLastErrorFromLog(tail);
       db.update(cloudflaredServices)

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import {
+  findRunningConnectorPids,
   getConnectorLogPath,
   getConnectorLogTail,
   reconcileConnectorStates,
@@ -12,6 +13,8 @@ import {
   startManagedConnector,
   stopManagedConnector,
 } from '@/server/cloudflared/manager';
+import { CloudflareApiError } from '@/server/cloudflare/client';
+import { formatActionableCloudflareError } from '@/server/cloudflare/errors';
 import { clearKeyCache } from '@/server/encryption/key-store';
 import { ensureAppDirectories, writeProtectedFile } from '@/server/storage/paths';
 
@@ -180,5 +183,23 @@ describe('Managed cloudflared connector lifecycle', () => {
 
     // stopManagedConnector is safe when already stopped
     expect(() => stopManagedConnector(noTokSvcId)).not.toThrow();
+  });
+
+  it('returns empty PIDs for nonexistent connector and formats CF_1022 accurately', () => {
+    expect(findRunningConnectorPids('nonexistent-connector-key-xyz')).toEqual([]);
+
+    const err = new CloudflareApiError(
+      'This tunnel has active connections. Please stop all cloudflared replicas.',
+      'CF_1022',
+      400,
+      [{ code: 1022, message: 'This tunnel has active connections.' }],
+    );
+    const formatted = formatActionableCloudflareError(err, {
+      operation: 'tunnels.delete',
+      accountName: 'Test Account',
+    });
+    expect(formatted.cloudflareCode).toBe('CF_1022');
+    expect(formatted.recommendedAction).toMatch(/active cloudflared connector/i);
+    expect(formatted.recommendedAction).not.toMatch(/verify your connection credentials/i);
   });
 });

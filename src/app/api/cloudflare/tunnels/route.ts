@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { jsonError, jsonOk, requireAuth } from '@/server/auth/http';
-import { cloudflareRequest } from '@/server/cloudflare/client';
+import { CloudflareApiError, cloudflareRequest } from '@/server/cloudflare/client';
 import { formatActionableCloudflareError } from '@/server/cloudflare/errors';
 import {
   getConnectorLogTail,
@@ -587,7 +587,66 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    // Optionally remove ONLY Connect-managed DNS records explicitly bound to this tunnel
+    // Helper: clean up active remote connector connections on Cloudflare before tunnel deletion
+    const cleanupConnections = async () => {
+      try {
+        await cloudflareRequest({
+          connectionId: account.connectionId,
+          cloudflareAccountId: account.id,
+          userId: auth.session.user.id,
+          operation: 'tunnels.cleanup_connections',
+          resourceType: 'tunnel',
+          resourceId: tunnel.remoteTunnelId,
+          method: 'DELETE',
+          endpoint: `/accounts/${account.remoteAccountId}/cfd_tunnel/${tunnel.remoteTunnelId}/connections`,
+          maxRetries: 0,
+          source: 'web',
+        });
+      } catch {
+        // best-effort: tunnel may already have zero connections or token may lack connections delete scope
+      }
+    };
+
+    await cleanupConnections();
+
+    // Retry tunnel delete up to 3 times if Cloudflare reports CF_1022 (connections still draining)
+    let deletedRemote = false;
+    let lastDeleteErr: unknown = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await cloudflareRequest({
+          connectionId: account.connectionId,
+          cloudflareAccountId: account.id,
+          userId: auth.session.user.id,
+          operation: 'tunnels.delete',
+          resourceType: 'tunnel',
+          resourceId: tunnel.remoteTunnelId,
+          method: 'DELETE',
+          endpoint: `/accounts/${account.remoteAccountId}/cfd_tunnel/${tunnel.remoteTunnelId}`,
+          maxRetries: 0,
+          source: 'web',
+        });
+        deletedRemote = true;
+        break;
+      } catch (err) {
+        lastDeleteErr = err;
+        const isActiveConns =
+          err instanceof CloudflareApiError &&
+          (err.cfErrors.some((e) => e.code === 1022) ||
+            err.message.toLowerCase().includes('active connections'));
+        if (isActiveConns && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 1500));
+          await cleanupConnections();
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!deletedRemote) {
+      throw lastDeleteErr ?? new Error('Failed to delete remote Cloudflare tunnel.');
+    }
+
+    // ONLY delete Connect-managed DNS records AFTER remote tunnel deletion succeeds
     const dnsWarnings: string[] = [];
     if (parsed.data.deleteManagedDns) {
       const ownedRecords = db
@@ -624,18 +683,6 @@ export async function DELETE(req: Request) {
         }
       }
     }
-
-    await cloudflareRequest({
-      connectionId: account.connectionId,
-      cloudflareAccountId: account.id,
-      userId: auth.session.user.id,
-      operation: 'tunnels.delete',
-      resourceType: 'tunnel',
-      resourceId: tunnel.remoteTunnelId,
-      method: 'DELETE',
-      endpoint: `/accounts/${account.remoteAccountId}/cfd_tunnel/${tunnel.remoteTunnelId}`,
-      source: 'web',
-    });
 
     db.delete(cloudflareTunnels).where(eq(cloudflareTunnels.id, tunnel.id)).run();
     logAudit({

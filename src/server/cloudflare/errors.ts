@@ -52,6 +52,9 @@ export function formatActionableCloudflareError(
     } else if (status === 429 || err.isRateLimited) {
       recommendedAction =
         'Cloudflare rate limit reached. Wait a minute before retrying this operation.';
+    } else if (cfCode === 'CF_1022' || err.message.toLowerCase().includes('active connections')) {
+      recommendedAction =
+        'Active cloudflared connector connections are still registered on Cloudflare. Stop all running replicas for this tunnel (or wait a few seconds for disconnecting replicas to close), then retry deletion.';
     } else if (cfCode === 'CF_81053' || cfCode === 'CF_81057') {
       recommendedAction =
         'A conflicting DNS record already exists for this hostname. Inspect existing records under Cloudflare → Domains & DNS before retrying.';
