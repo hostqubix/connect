@@ -16,10 +16,11 @@
   <a href="https://github.com/hostqubix/connect"><img src="https://img.shields.io/badge/source-hostqubix%2Fconnect-1d6ee0" alt="Repository" /></a>
   <img src="https://img.shields.io/badge/version-1.4.0-18b0d4" alt="Version 1.4.0" />
   <img src="https://img.shields.io/badge/node-%3E%3D24.0.0-339933" alt="Node.js >=24" />
-  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555" alt="Platforms" />
+  <a href="https://www.npmjs.com/package/@hostqubix/connect"><img src="https://img.shields.io/badge/npm-%40hostqubix%2Fconnect-cb3837" alt="npm package" /></a>
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" />
 </p>
 
-> **Distribution & Docs Status:** `@hostqubix/connect` and the public GitHub Pages site (`https://hostqubix.github.io/connect/`) are configured and ready for authorized publication. Until the first npm release and Pages deployment are published, run Connect from source checkout or build the documentation site locally with `npm run docs:build`.
+> **Package & Docs Status:** `@hostqubix/connect@1.4.0` is published under the MIT license via npmjs.com (GitHub Actions OIDC Trusted Publishing configured). The GitHub Pages documentation site (`https://hostqubix.github.io/connect/`) deploys automatically once **Settings → Pages → Source: GitHub Actions** is enabled.
 
 ## Quick Navigation
 
@@ -187,4 +188,4 @@ npm pack --dry-run
 
 ## License
 
-No `LICENSE` file has been selected yet. Licensing selection requires explicit repository owner approval before public package publication.
+Licensed under the [MIT License](LICENSE).

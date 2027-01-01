@@ -138,19 +138,13 @@ async function main() {
       }
     }
 
-    const pm2Bin = binPath('pm2');
-    if (fs.existsSync(pm2Bin)) {
-      const pm2Env = { ...sharedEnv, PM2_HOME: path.join(dataDir, 'runtime', 'pm2') };
-      const res = spawnSync(pm2Bin, ['start', 'ecosystem.config.cjs'], {
-        env: pm2Env,
+    const cliDist = path.resolve(process.cwd(), 'dist', 'cli', 'index.js');
+    if (fs.existsSync(cliDist)) {
+      const res = spawnSync(process.execPath, [cliDist, 'runtime', 'run', '--port', String(webPort)], {
+        env: sharedEnv,
         stdio: 'inherit',
       });
-      if (res.status === 0) {
-        console.log(`\n[Connect] Ready at http://${host}:${webPort} (gateway: http://${host}:${gatewayPort})`);
-        console.log('[Connect] Processes supervised via isolated PM2: connect-web, connect-worker, connect-gateway');
-        return;
-      }
-      console.warn('[Connect] PM2 startup unavailable; falling back to direct supervised child processes.');
+      process.exit(res.status ?? 0);
     }
   }
 

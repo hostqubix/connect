@@ -1,41 +1,58 @@
-name: Publish npm Package
+name: Publish HostQubix Connect
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      dist_tag:
-        description: 'npm dist-tag (latest, alpha, beta, rc)'
-        required: true
-        default: 'latest'
-        type: choice
-        options: [latest, alpha, beta, rc]
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: publish-npm-${{ github.ref }}
+  group: npm-publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   publish:
     name: Verify & Publish @hostqubix/connect
     runs-on: ubuntu-latest
-    environment: npm-publish
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
         with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-          cache: npm
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Verify runtime
+        run: |
+          node --version
+          npm --version
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Verify release tag matches package.json version
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const { name, version } = JSON.parse(readFileSync("package.json", "utf8"));
+            if (name !== "@hostqubix/connect") {
+              throw new Error(`Unexpected package name: ${name}`);
+            }
+            if (`v${version}` !== process.env.GITHUB_REF_NAME) {
+              throw new Error(`Tag ${process.env.GITHUB_REF_NAME} does not match package.json version v${version}`);
+            }
+            console.log(`Verified ${name}@${version} matches tag ${process.env.GITHUB_REF_NAME}`);
+          '
+
+      - name: Dependency security audit (production)
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck & Lint
         run: |
@@ -45,25 +62,36 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build production app & CLI
+      - name: Build production application & CLI
         run: npm run build
+
+      - name: Validate documentation
+        run: |
+          node dist/cli/index.js docs validate --strict
+          node dist/cli/index.js docs build --strict
 
       - name: Validate npm package contents
         run: npm pack --dry-run
 
-      - name: Determine dist-tag safely (prereleases never publish to latest)
-        id: tag
+      - name: Publish via npm Trusted Publishing (OIDC)
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          if echo "$VERSION" | grep -q -- "-alpha\."; then
-            echo "dist_tag=alpha" >> "$GITHUB_OUTPUT"
-          elif echo "$VERSION" | grep -q -- "-beta\."; then
-            echo "dist_tag=beta" >> "$GITHUB_OUTPUT"
-          elif echo "$VERSION" | grep -q -- "-rc\."; then
-            echo "dist_tag=rc" >> "$GITHUB_OUTPUT"
-          else
-            echo "dist_tag=${{ inputs.dist_tag || 'latest' }}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish with npm trusted publishing (OIDC provenance)
-        run: npm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { execFileSync } from "node:child_process";
+            const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+            const tag = version.includes("-")
+              ? version.split("-")[1].split(".")[0]
+              : "latest";
+            if (!["latest", "alpha", "beta", "rc"].includes(tag)) {
+              throw new Error(`Unsupported release channel: ${tag}`);
+            }
+            if (version.includes("-") && tag === "latest") {
+              throw new Error("Prereleases must never publish under latest");
+            }
+            execFileSync("npm", [
+              "publish",
+              "--provenance",
+              "--access", "public",
+              "--tag", tag
+            ], { stdio: "inherit" });
+          '

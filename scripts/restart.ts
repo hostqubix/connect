@@ -1,14 +1,24 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { getAppPaths } from '@/server/storage/paths';
+import { resolvePackageRoot, stopRunningSupervisor } from '@/server/runtime/supervisor';
+import { ensureAppDirectories } from '@/server/storage/paths';
 
-const paths = getAppPaths();
-const pm2Bin = path.resolve(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'pm2.cmd' : 'pm2');
-
-for (const app of ['connect-web', 'connect-worker', 'connect-gateway']) {
-  spawnSync(pm2Bin, ['restart', app], {
-    env: { ...process.env, PM2_HOME: paths.pm2Home },
-    stdio: 'inherit',
+async function main() {
+  await stopRunningSupervisor({ timeoutMs: 15_000 });
+  const paths = ensureAppDirectories();
+  const cliEntry = path.resolve(resolvePackageRoot(), 'dist', 'cli', 'index.js');
+  const child = spawn(process.execPath, [cliEntry, 'runtime', 'run'], {
+    cwd: resolvePackageRoot(),
+    detached: true,
+    stdio: 'ignore',
+    shell: false,
+    env: { ...process.env, CONNECT_HOME: paths.root },
   });
+  child.unref();
+  console.log(`Restarted HostQubix Connect runtime supervisor (PID ${child.pid}).`);
 }
-console.log('Restarted Connect processes.');
+
+main().catch((err) => {
+  console.error('Failed to restart Connect:', (err as Error).message);
+  process.exit(1);
+});

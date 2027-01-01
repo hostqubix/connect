@@ -225,11 +225,52 @@ export function checkVersionConsistency(repoRoot: string = process.cwd()) {
   return reconcileVersions(canonical, sources);
 }
 
+export function checkDependencySecurity(repoRoot: string = process.cwd()): {
+  ok: boolean;
+  high: number;
+  critical: number;
+  moderate: number;
+  low: number;
+  total: number;
+  error?: string;
+} {
+  try {
+    const res = spawnSync('npm', ['audit', '--omit=dev', '--json'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 30_000,
+    });
+    const parsed = JSON.parse(res.stdout || '{}') as {
+      metadata?: { vulnerabilities?: { low?: number; moderate?: number; high?: number; critical?: number; total?: number } };
+    };
+    const v = parsed.metadata?.vulnerabilities;
+    if (!v) {
+      return { ok: false, high: 0, critical: 0, moderate: 0, low: 0, total: 0, error: 'Unable to parse npm audit output (network or registry unavailable).' };
+    }
+    const low = v.low ?? 0;
+    const moderate = v.moderate ?? 0;
+    const high = v.high ?? 0;
+    const critical = v.critical ?? 0;
+    const total = v.total ?? low + moderate + high + critical;
+    return {
+      ok: high === 0 && critical === 0,
+      high,
+      critical,
+      moderate,
+      low,
+      total,
+    };
+  } catch (err) {
+    return { ok: false, high: 0, critical: 0, moderate: 0, low: 0, total: 0, error: (err as Error).message };
+  }
+}
+
 export function buildReleasePlan(options: {
   repoRoot?: string;
   channel?: ReleaseChannel;
   bump?: BumpType;
   explicitVersion?: string;
+  skipAudit?: boolean;
 } = {}): ReleasePlan {
   const repoRoot = options.repoRoot || process.cwd();
   const cfg = loadReleaseConfig(repoRoot);
@@ -258,6 +299,13 @@ export function buildReleasePlan(options: {
     blockers.push('No LICENSE file exists in the repository (required before public release).');
   }
 
+  const secAudit = options.skipAudit ? null : checkDependencySecurity(repoRoot);
+  if (secAudit && !secAudit.error && !secAudit.ok) {
+    blockers.push(
+      `Unresolved runtime dependency vulnerabilities: ${secAudit.critical} critical, ${secAudit.high} high.`,
+    );
+  }
+
   const qualityGates: ReleasePlan['qualityGates'] = [
     {
       gate: 'repository-identity',
@@ -275,6 +323,21 @@ export function buildReleasePlan(options: {
       gate: 'tag-uniqueness',
       status: tagExists ? 'ERROR' : 'PASS',
       detail: tagExists ? `Tag ${calc.tag} already exists` : `Tag ${calc.tag} is available`,
+    },
+    {
+      gate: 'dependency-security',
+      status: !secAudit
+        ? 'PENDING'
+        : secAudit.error
+          ? 'WARNING'
+          : secAudit.ok
+            ? 'PASS'
+            : 'ERROR',
+      detail: !secAudit
+        ? 'Skipped'
+        : secAudit.error
+          ? secAudit.error
+          : `runtime audit: ${secAudit.critical} critical, ${secAudit.high} high, ${secAudit.moderate} moderate, ${secAudit.low} low`,
     },
     {
       gate: 'documentation-config',

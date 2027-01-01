@@ -43,3 +43,6 @@ tmp/
 # OS & editor files
 .DS_Store
 Thumbs.db
+
+# Generated npm packages
+hostqubix-connect-*.tgz

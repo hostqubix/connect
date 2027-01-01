@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 const resetSchema = z.object({
   password: z.string().min(1, 'Administrator password is required.'),
   acknowledge: z.literal(true, {
-    errorMap: () => ({ message: 'You must acknowledge this destructive action.' }),
+    error: 'You must acknowledge this destructive action.',
   }),
   confirmationPhrase: z.string().refine((v) => v.trim() === 'RESET CONNECT', {
     message: 'Type RESET CONNECT exactly to confirm.',

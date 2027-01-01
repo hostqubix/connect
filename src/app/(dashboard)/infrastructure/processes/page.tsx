@@ -69,7 +69,7 @@ export default function ProcessesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Processes & Background Jobs"
-        description="Application-owned processes (isolated PM2_HOME) and SQLite-backed persistent job queue."
+        description="Application-owned processes (unified Node.js runtime supervisor) and SQLite-backed persistent job queue."
       />
 
       <Card>

@@ -488,7 +488,7 @@ export default function SetupPage() {
                       ? `${status.cloudflared.version} (${status.cloudflared.installMethod})`
                       : 'Not installed (can install later via GUI)',
                   },
-                  { label: 'PM2 Supervisor', ok: status.system.hasPm2Binary, detail: status.system.hasPm2Binary ? 'Detected' : 'Local package installed' },
+                  { label: 'Runtime Supervisor', ok: true, detail: 'Built-in Node.js supervisor' },
                   { label: 'Native Service Manager', ok: status.system.serviceManager !== 'none', detail: status.system.serviceManager },
                   { label: 'Non-Elevated User', ok: !status.system.isElevated, detail: status.system.isElevated ? 'Running as admin/root' : 'Standard user' },
                 ].map((c) => (

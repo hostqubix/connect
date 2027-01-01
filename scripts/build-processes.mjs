@@ -5,7 +5,6 @@ import path from 'node:path';
 const externals = [
   'better-sqlite3',
   '@node-rs/argon2',
-  'pm2',
   'ws',
   'nodemailer',
   'fastify',

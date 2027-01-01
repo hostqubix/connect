@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { eq } from 'drizzle-orm';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import {
@@ -15,7 +15,7 @@ import { decryptSecret } from '@/server/encryption/service';
 import { isPidAlive, terminatePidGracefully } from '@/server/platforms';
 import { redactStringSecrets } from '@/server/security/redaction';
 import { commandBinarySchema } from '@/server/security/validation';
-import { getAppPaths } from '@/server/storage/paths';
+import { readRuntimeMetadata } from '@/server/runtime/supervisor';
 
 function appendProjectLog(
   projectId: string,
@@ -222,8 +222,8 @@ export function reconcileProjectProcesses(): number {
 }
 
 /**
- * Reads status of HostQubix-owned PM2 processes using isolated PM2_HOME.
- * Never touches unrelated global PM2 processes.
+ * Reads status of Connect-owned runtime components from the unified Node.js
+ * runtime supervisor metadata (replaces legacy isolated PM2 supervision).
  */
 export function getIsolatedPm2Status(): Array<{
   name: string;
@@ -234,34 +234,17 @@ export function getIsolatedPm2Status(): Array<{
   restartCount: number;
   uptimeMs: number | null;
 }> {
-  const paths = getAppPaths();
-  try {
-    const res = spawnSync('node_modules/.bin/pm2', ['jlist'], {
-      env: { ...process.env, PM2_HOME: paths.pm2Home },
-      encoding: 'utf8',
-      timeout: 5000,
-    });
-    if (res.status !== 0 || !res.stdout) return [];
-    const list = JSON.parse(res.stdout) as Array<{
-      name: string;
-      pid?: number;
-      pm2_env?: { status?: string; restart_time?: number; pm_uptime?: number };
-      monit?: { cpu?: number; memory?: number };
-    }>;
-    return list
-      .filter((item) => item.name.startsWith('connect-') || item.name.startsWith('hostqubix-'))
-      .map((item) => ({
-        name: item.name,
-        pid: item.pid ?? null,
-        status: item.pm2_env?.status ?? 'unknown',
-        cpuPercent: item.monit?.cpu ?? null,
-        memoryBytes: item.monit?.memory ?? null,
-        restartCount: item.pm2_env?.restart_time ?? 0,
-        uptimeMs: item.pm2_env?.pm_uptime ? Date.now() - item.pm2_env.pm_uptime : null,
-      }));
-  } catch {
-    return [];
-  }
+  const meta = readRuntimeMetadata();
+  if (!meta) return [];
+  return Object.values(meta.components).map((comp) => ({
+    name: `connect-${comp.name}`,
+    pid: comp.pid,
+    status: comp.status,
+    cpuPercent: null,
+    memoryBytes: null,
+    restartCount: comp.restarts,
+    uptimeMs: comp.startedAt ? Math.max(0, Date.now() - Date.parse(comp.startedAt)) : null,
+  }));
 }
 
 export function upsertManagedProcessState(params: {
@@ -298,7 +281,7 @@ export function upsertManagedProcessState(params: {
         id: crypto.randomUUID(),
         name: params.name,
         processType: params.processType,
-        supervisor: params.supervisor ?? 'pm2',
+        supervisor: params.supervisor ?? 'runtime',
         pid: params.pid ?? null,
         status: params.status,
         cpuPercent: params.cpuPercent ?? null,

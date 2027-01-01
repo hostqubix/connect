@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { DEFAULT_GATEWAY_PORT, DEFAULT_HOST } from '@/config/constants';
@@ -103,90 +103,65 @@ export async function POST(req: Request) {
     const paths = getAppPaths();
     const gwHost = process.env.HOSTQUBIX_HOST || DEFAULT_HOST;
     const gwPort = Number(process.env.HOSTQUBIX_GATEWAY_PORT || DEFAULT_GATEWAY_PORT);
-    const pm2Bin = path.resolve(
-      process.cwd(),
-      'node_modules',
-      '.bin',
-      process.platform === 'win32' ? 'pm2.cmd' : 'pm2',
-    );
-
     let method = 'direct';
     let restarted = false;
 
-    // 1. Prefer isolated PM2 restart when connect-gateway is PM2-managed
-    if (fs.existsSync(pm2Bin) && fs.existsSync(paths.pm2Home)) {
-      for (const procName of ['connect-gateway', 'hostqubix-gateway']) {
-        const res = spawnSync(pm2Bin, ['restart', procName], {
-          env: { ...process.env, PM2_HOME: paths.pm2Home },
-          stdio: 'ignore',
-          timeout: 10000,
-        });
-        if (res.status === 0) {
-          method = `pm2:${procName}`;
-          restarted = true;
-          break;
-        }
+    // Gracefully stop current gateway PID and start a fresh instance
+    const existing = db
+      .select()
+      .from(gatewayInstances)
+      .where(eq(gatewayInstances.id, 'gateway_primary'))
+      .get();
+    if (existing?.pid && isPidAlive(existing.pid)) {
+      terminatePidGracefully(existing.pid, false);
+      await new Promise((r) => setTimeout(r, 600));
+      if (isPidAlive(existing.pid)) {
+        terminatePidGracefully(existing.pid, true);
+        await new Promise((r) => setTimeout(r, 200));
       }
     }
 
-    // 2. Fallback: gracefully stop current gateway PID and start a fresh instance
-    if (!restarted) {
-      const existing = db
-        .select()
-        .from(gatewayInstances)
-        .where(eq(gatewayInstances.id, 'gateway_primary'))
-        .get();
-      if (existing?.pid && isPidAlive(existing.pid)) {
-        terminatePidGracefully(existing.pid, false);
-        await new Promise((r) => setTimeout(r, 600));
-        if (isPidAlive(existing.pid)) {
-          terminatePidGracefully(existing.pid, true);
-          await new Promise((r) => setTimeout(r, 200));
-        }
-      }
+    const distScript = path.resolve(process.cwd(), 'dist', 'processes', 'gateway.js');
+    const tsxBin = path.resolve(
+      process.cwd(),
+      'node_modules',
+      '.bin',
+      process.platform === 'win32' ? 'tsx.cmd' : 'tsx',
+    );
+    const sharedEnv = {
+      ...process.env,
+      CONNECT_DATA_DIR: paths.root,
+      HOSTQUBIX_DATA_DIR: paths.root,
+      HOSTQUBIX_HOST: gwHost,
+      HOSTQUBIX_GATEWAY_PORT: String(gwPort),
+    };
 
-      const distScript = path.resolve(process.cwd(), 'dist', 'processes', 'gateway.js');
-      const tsxBin = path.resolve(
-        process.cwd(),
-        'node_modules',
-        '.bin',
-        process.platform === 'win32' ? 'tsx.cmd' : 'tsx',
-      );
-      const sharedEnv = {
-        ...process.env,
-        CONNECT_DATA_DIR: paths.root,
-        HOSTQUBIX_DATA_DIR: paths.root,
-        HOSTQUBIX_HOST: gwHost,
-        HOSTQUBIX_GATEWAY_PORT: String(gwPort),
-      };
-
-      if (fs.existsSync(distScript)) {
-        const child = spawn(process.execPath, [distScript], {
-          env: sharedEnv,
-          detached: true,
-          shell: false,
-          stdio: 'ignore',
-        });
-        child.unref();
-        method = 'direct:dist';
-        restarted = true;
-      } else if (fs.existsSync(tsxBin)) {
-        const child = spawn(tsxBin, ['processes/gateway.ts'], {
-          env: sharedEnv,
-          detached: true,
-          shell: false,
-          stdio: 'ignore',
-        });
-        child.unref();
-        method = 'direct:tsx';
-        restarted = true;
-      }
+    if (fs.existsSync(distScript)) {
+      const child = spawn(process.execPath, [distScript], {
+        env: sharedEnv,
+        detached: true,
+        shell: false,
+        stdio: 'ignore',
+      });
+      child.unref();
+      method = 'direct:dist';
+      restarted = true;
+    } else if (fs.existsSync(tsxBin)) {
+      const child = spawn(tsxBin, ['processes/gateway.ts'], {
+        env: sharedEnv,
+        detached: true,
+        shell: false,
+        stdio: 'ignore',
+      });
+      child.unref();
+      method = 'direct:tsx';
+      restarted = true;
     }
 
     if (!restarted) {
       return jsonError(
         'GATEWAY_RESTART_FAILED',
-        'Could not locate PM2 process or gateway entrypoint (dist/processes/gateway.js).',
+        'Could not locate gateway entrypoint (dist/processes/gateway.js).',
         500,
       );
     }

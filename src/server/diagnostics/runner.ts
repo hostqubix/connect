@@ -64,20 +64,18 @@ export async function runDiagnosticSuite(options: {
   const results: DiagnosticResult[] = [];
   const paths = getAppPaths();
 
-  // 1. Platform & PM2
+  // 1. Platform & Runtime Supervisor
   {
     const t0 = Date.now();
     const caps = detectPlatformCapabilities(paths.root);
     results.push(
       persistResult(
         {
-          checkType: 'pm2',
+          checkType: 'runtime',
           target: caps.osName,
-          status: caps.hasPm2Binary ? 'pass' : 'warn',
+          status: 'pass',
           durationMs: Date.now() - t0,
-          summary: caps.hasPm2Binary
-            ? `PM2 available on ${caps.osName} (${caps.arch}), service manager: ${caps.serviceManager}`
-            : `PM2 binary not found on PATH; using local node_modules supervisor.`,
+          summary: `Node.js runtime supervisor ready on ${caps.osName} (${caps.arch}), service manager: ${caps.serviceManager}`,
           details: {
             platform: caps.platform,
             arch: caps.arch,
@@ -85,7 +83,7 @@ export async function runDiagnosticSuite(options: {
             serviceManager: caps.serviceManager,
             isElevated: caps.isElevated,
           },
-          remediation: caps.hasPm2Binary ? null : 'Run pnpm install to ensure project-managed PM2 is installed.',
+          remediation: null,
         },
         options.runBy,
       ),

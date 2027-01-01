@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { closeDatabase } from '@/server/database/client';
 import { resetMigrationCache, runMigrations } from '@/server/database/migrate';
 import { clearKeyCache } from '@/server/encryption/key-store';
+import { isRuntimeRunning } from '@/server/runtime/supervisor';
+import { terminatePidGracefully } from '@/server/platforms';
 import { ensureAppDirectories, getAppPaths } from '@/server/storage/paths';
 
 const KEYCHAIN_SERVICE = 'HostQubix Connect Master Key';
@@ -47,25 +49,10 @@ function safeRemovePath(target: string, allowedRoot: string): boolean {
   throw lastErr;
 }
 
-function stopApplicationOwnedPm2(pm2Home: string): void {
-  const pm2Bin = path.resolve(
-    process.cwd(),
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'pm2.cmd' : 'pm2',
-  );
-  if (!fs.existsSync(pm2Bin) || !fs.existsSync(pm2Home)) return;
-
-  for (const name of ['connect-worker', 'connect-gateway', 'connect-web', 'hostqubix-worker', 'hostqubix-gateway', 'hostqubix-web']) {
-    try {
-      spawnSync(pm2Bin, ['delete', name], {
-        env: { ...process.env, PM2_HOME: pm2Home },
-        stdio: 'ignore',
-        timeout: 5000,
-      });
-    } catch {
-      // ignore non-existent process
-    }
+function stopApplicationSupervisor(customDataDir?: string): void {
+  const { running, meta } = isRuntimeRunning(customDataDir);
+  if (running && meta?.supervisorPid) {
+    terminatePidGracefully(meta.supervisorPid, false);
   }
 }
 
@@ -100,7 +87,7 @@ export function performFactoryReset(options: ResetOptions = {}): ResetReport {
   const root = paths.root;
 
   if (options.stopProcesses !== false) {
-    stopApplicationOwnedPm2(paths.pm2Home);
+    stopApplicationSupervisor(options.customDataDir);
   }
 
   closeDatabase();

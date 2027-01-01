@@ -1,10 +1,13 @@
-import { spawnSync } from 'node:child_process';
-import path from 'node:path';
-import { getAppPaths } from '@/server/storage/paths';
+import { isRuntimeRunning } from '@/server/runtime/supervisor';
 
-const paths = getAppPaths();
-const pm2Bin = path.resolve(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'pm2.cmd' : 'pm2');
-spawnSync(pm2Bin, ['status'], {
-  env: { ...process.env, PM2_HOME: paths.pm2Home },
-  stdio: 'inherit',
-});
+const { running, meta } = isRuntimeRunning();
+if (!running || !meta) {
+  console.log('HostQubix Connect runtime is stopped.');
+} else {
+  console.log(`HostQubix Connect v${meta.version} — ${meta.status} (Supervisor PID ${meta.supervisorPid})`);
+  console.log(`  Dashboard: http://${meta.host}:${meta.webPort}`);
+  console.log(`  Gateway:   http://${meta.host}:${meta.gatewayPort}`);
+  for (const comp of Object.values(meta.components)) {
+    console.log(`  ${comp.name.padEnd(8)}: ${comp.status}${comp.pid ? ` (PID ${comp.pid})` : ''}`);
+  }
+}
