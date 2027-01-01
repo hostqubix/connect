@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2 (2027-01-01)
+
+### Fixed
+- fix: resolve updater version consistency and release verification (81e8255)
+
 ## 1.4.0 — Fail-Closed Protections, 2FA UI/API, Traffic Inspection Routing & Analytical Dashboard
 
 - **Fail-closed gateway protections ([proxy.ts](https://github.com/hostqubix/connect/blob/main/src/server/gateway/proxy.ts)):** Enabled protection rules that are incomplete, malformed, empty, or unknown (`basic_auth` missing credentials, empty/invalid `ip_allowlist`, invalid `rate_limit`, unsupported `protectionType`) now fail closed (`403`/`500`) instead of falling through.
