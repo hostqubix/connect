@@ -49,7 +49,13 @@ export default function CloudflareApiLogsPage() {
     queryKey: ['cf-api-log-detail', selectedId],
     queryFn: () =>
       apiFetch<{
-        log: Record<string, any> | null;
+        log: {
+          operation?: string;
+          cloudflareRayId?: string | null;
+          attemptCount?: number;
+          errorMessage?: string | null;
+          sanitizedResponseBody?: string | null;
+        } | null;
         attempts: Array<{
           id: string;
           attemptNumber: number;

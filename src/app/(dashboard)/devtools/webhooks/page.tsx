@@ -68,7 +68,7 @@ export default function WebhooksPage() {
     <div className="space-y-6">
       <PageHeader
         title="Webhook Testing"
-        description="Receive, inspect, verify signatures, and optionally forward webhooks through hostqubix-gateway (default port 9080)."
+        description="Receive, inspect, verify signatures, and optionally forward webhooks through connect-gateway (default port 9080)."
       />
 
       <Card>

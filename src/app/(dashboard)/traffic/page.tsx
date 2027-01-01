@@ -27,7 +27,17 @@ interface TrafficRow {
 }
 
 interface TrafficDetail {
-  request: Record<string, any>;
+  request: {
+    id: string;
+    method: string;
+    path?: string;
+    originUrl?: string | null;
+    sanitizedUrl?: string;
+    cloudflareRayId?: string | null;
+    totalDurationMs?: number | null;
+    sanitizedRequestHeaders?: string | null;
+    sanitizedResponseHeaders?: string | null;
+  };
   payloadMeta: Array<{
     id: string;
     payloadType: string;

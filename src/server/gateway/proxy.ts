@@ -370,7 +370,7 @@ export function createGatewayServer(options: {
             allowed: false,
             status: 401,
             message: 'Authentication required.',
-            headers: { 'WWW-Authenticate': 'Basic realm="HostQubix Protected Endpoint"' },
+            headers: { 'WWW-Authenticate': 'Basic realm="Connect Protected Endpoint"' },
           };
         }
         const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
@@ -384,7 +384,7 @@ export function createGatewayServer(options: {
             allowed: false,
             status: 401,
             message: 'Invalid credentials.',
-            headers: { 'WWW-Authenticate': 'Basic realm="HostQubix Protected Endpoint"' },
+            headers: { 'WWW-Authenticate': 'Basic realm="Connect Protected Endpoint"' },
           };
         }
       } else if (rule.protectionType === 'signed_link') {
@@ -576,7 +576,7 @@ export function createGatewayServer(options: {
       res.end(
         JSON.stringify({
           status: 'ok',
-          service: 'hostqubix-gateway',
+          service: 'connect-gateway',
           activeConnections,
           totalRequests,
           droppedLogs,

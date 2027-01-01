@@ -84,7 +84,7 @@ export function verifyTotp(
   return { valid: false, matchedCounter: null };
 }
 
-export function buildTotpUri(secretBase32: string, email: string, issuer = 'HostQubix Connect'): string {
+export function buildTotpUri(secretBase32: string, email: string, issuer = 'Connect'): string {
   const label = encodeURIComponent(`${issuer}:${email}`);
   const params = new URLSearchParams({
     secret: secretBase32,

@@ -21,11 +21,31 @@ const CATEGORIES = [
   { key: 'system', label: 'System Events' },
 ];
 
+interface SystemLogRow {
+  id?: string;
+  outcome?: string;
+  status?: string;
+  severity?: string;
+  level?: string;
+  action?: string;
+  eventType?: string;
+  category?: string;
+  scope?: string;
+  stream?: string;
+  message?: string;
+  reason?: string;
+  errorSummary?: string;
+  email?: string;
+  resourceType?: string;
+  createdAt?: string;
+  startedAt?: string;
+}
+
 export default function SystemLogsPage() {
   const [category, setCategory] = useState('audit');
   const { data, isLoading } = useQuery({
     queryKey: ['observability-logs', category],
-    queryFn: () => apiFetch<{ logs: Array<Record<string, any>> }>(`/api/observability?category=${category}`),
+    queryFn: () => apiFetch<{ logs: SystemLogRow[] }>(`/api/observability?category=${category}`),
     refetchInterval: 8000,
   });
 

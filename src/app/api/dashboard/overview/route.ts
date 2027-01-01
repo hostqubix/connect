@@ -1,4 +1,5 @@
 import { desc, eq, sql } from 'drizzle-orm';
+import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { jsonOk, requireAuth } from '@/server/auth/http';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import {
@@ -27,8 +28,8 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
 
   const { db } = ensureDatabaseReady();
-  const countOf = (table: Parameters<typeof db.select>[0] extends never ? never : any) => {
-    const row = db.select({ cnt: sql<number>`count(*)` }).from(table).get() as { cnt: number } | undefined;
+  const countOf = (table: SQLiteTable) => {
+    const row = db.select({ cnt: sql<number>`count(*)` }).from(table).get();
     return Number(row?.cnt ?? 0);
   };
 

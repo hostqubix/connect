@@ -1,4 +1,4 @@
-# HostQubix Connect — Security Policy & Architecture
+# Connect — Security Policy & Architecture
 
 ## Security Controls Implemented
 
@@ -21,7 +21,7 @@
    - Redacts `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, API keys, Cloudflare tokens, OAuth tokens/codes/secrets/verifiers, tunnel tokens, passwords, session IDs, OTPs, private keys, encryption keys, recovery codes, Access JWTs, payment cards, and configured sensitive JSON paths/query params using `[REDACTED]`.
 
 4. **Network, SSRF & Proxy Safety**
-   - `hostqubix-web` and `hostqubix-gateway` bind to `127.0.0.1` by default.
+   - `connect-web` and `connect-gateway` bind to `127.0.0.1` by default.
    - Management API validates `Host` and `Origin` headers and requires CSRF token header on state-changing requests.
    - Gateway matches routes strictly against database-configured `gateway_routes`; never acts as an open proxy.
    - Outbound probes (health checks, API client, webhook forwarding, replay) block cloud metadata IPs (`169.254.169.254`, `fd00:ec2::254`, etc.) and validate redirect targets against resolved IPs to mitigate DNS rebinding and redirect-based SSRF. Non-local API client requests require explicit opt-in.

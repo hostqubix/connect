@@ -149,7 +149,7 @@ export async function fetchLatestCloudflaredRelease(): Promise<{
   const res = await fetch(
     'https://api.github.com/repos/cloudflare/cloudflared/releases/latest',
     {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HostQubix-Connect/1.0' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Connect/1.2' },
       signal: AbortSignal.timeout(10000),
     },
   );

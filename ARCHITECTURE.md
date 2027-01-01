@@ -1,29 +1,29 @@
-# HostQubix Connect — Architecture Decision Record & System Architecture
+# Connect — Architecture Decision Record & System Architecture
 
 ## 1. Overview
 
-HostQubix Connect is a local-first development utility combining local project management, Cloudflare Tunnel & DNS management, HTTP reverse proxy traffic inspection, health monitoring, API testing, webhook testing, and process supervision in a unified Next.js App Router dashboard backed by three independently supervised processes and a local SQLite database.
+Connect is a local-first development utility combining local project management, Cloudflare Tunnel & DNS management, HTTP reverse proxy traffic inspection, health monitoring, API testing, webhook testing, and process supervision in a unified Next.js App Router dashboard backed by three independently supervised processes and a local SQLite database.
 
 ## 2. Three-Process Modular Monolith
 
-1. **`hostqubix-web`** (Next.js App Router, Node.js runtime, default port `3080`, bound to `127.0.0.1`)
+1. **`connect-web`** (Next.js App Router, Node.js runtime, default port `3080`, bound to `127.0.0.1`)
    - Management dashboard UI (Tailwind CSS v4, shadcn/ui / Radix primitives, Lucide, Recharts, TanStack Table & Query).
    - Authenticated REST management API (`/api/**`) with Zod validation, RBAC permissions, CSRF/Origin validation, and correlation IDs.
    - Server-Sent Events (`/api/events/stream`, `/api/traffic/stream`) for live updates.
    - Never runs long-lived dev servers or `cloudflared` connectors inside HTTP request handlers.
 
-2. **`hostqubix-worker`** (Standalone Node.js process, `processes/worker.ts`)
+2. **`connect-worker`** (Standalone Node.js process, `processes/worker.ts`)
    - Claims and executes persistent jobs from the SQLite `background_jobs` table using atomic lease updates and crash recovery.
    - Runs scheduled health checks (HTTP, HTTPS, TCP, DNS, TLS, process checks), evaluates assertions, manages incidents, and computes statistics.
    - Runs Cloudflare synchronization engine (accounts, zones, tunnels, configs, DNS, virtual networks, private routes, access apps/policies).
    - Reconciles managed process state against OS PIDs, aggregates traffic metrics (minute/hour/day), sends deduplicated notifications, enforces retention policies, and performs consistent SQLite backups.
 
-3. **`hostqubix-gateway`** (Standalone Fastify / Node.js HTTP streaming reverse proxy, `processes/gateway.ts`, default port `9080`, bound to `127.0.0.1`)
+3. **`connect-gateway`** (Standalone Fastify / Node.js HTTP streaming reverse proxy, `processes/gateway.ts`, default port `9080`, bound to `127.0.0.1`)
    - Streaming, backpressure-aware reverse proxy for HTTP/HTTPS origins, SSE, and WebSocket upgrades.
    - Matches incoming requests strictly against validated `gateway_routes` (no open proxy behavior).
    - Enforces optional endpoint protection (HTTP Basic auth, IP allowlist, signed temporary access links, rate limiting) and webhook receiver routing.
    - Captures sanitized traffic metadata and policy-gated encrypted payloads via a bounded asynchronous queue (never blocking forwarding on synchronous DB writes). Tracks dropped-log counters explicitly.
-   - Note: Stopping `hostqubix-web` does not interrupt `hostqubix-gateway`, `hostqubix-worker`, or running `cloudflared` connectors. Stopping `hostqubix-gateway` interrupts only traffic routed through the gateway listener.
+   - Note: Stopping `connect-web` does not interrupt `connect-gateway`, `connect-worker`, or running `cloudflared` connectors. Stopping `connect-gateway` interrupts only traffic routed through the gateway listener.
 
 ## 3. Architecture Decisions (ADRs)
 
@@ -51,11 +51,11 @@ HostQubix Connect is a local-first development utility combining local project m
 
 ### ADR-004: Cross-Platform Data Directory & Process Supervision
 - **Data dirs:**
-  - Windows: `%LOCALAPPDATA%\HostQubix\Connect`
-  - macOS: `~/Library/Application Support/HostQubix/Connect`
-  - Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/hostqubix-connect`
-  - Overridable via `HOSTQUBIX_DATA_DIR`.
-- **PM2 Isolation:** Uses a project-managed PM2 dependency with an isolated `PM2_HOME` (`<dataDir>/runtime/pm2`) so HostQubix Connect never touches unrelated user PM2 processes. Native OS service adapters handle startup integration (`launchd` on macOS, `systemd` on Linux with non-systemd fallback, Windows service/Task Scheduler guidance on Windows).
+  - Windows: `%LOCALAPPDATA%\Connect` (legacy fallback: `%LOCALAPPDATA%\HostQubix\Connect`)
+  - macOS: `~/Library/Application Support/Connect` (legacy fallback: `~/Library/Application Support/HostQubix/Connect`)
+  - Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/connect` (legacy fallback: `hostqubix-connect`)
+  - Overridable via `CONNECT_DATA_DIR` (or legacy `HOSTQUBIX_DATA_DIR`).
+- **PM2 Isolation:** Uses a project-managed PM2 dependency with an isolated `PM2_HOME` (`<dataDir>/runtime/pm2`) so Connect never touches unrelated user PM2 processes. Native OS service adapters handle startup integration (`launchd` on macOS, `systemd` on Linux with non-systemd fallback, Windows service/Task Scheduler guidance on Windows).
 
 ### ADR-005: Security Boundaries
 - Localhost-first binding (`127.0.0.1`) for `web` and `gateway` listeners.

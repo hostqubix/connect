@@ -64,6 +64,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[hostqubix-gateway] fatal startup error:', err);
+  console.error('[connect-gateway] fatal startup error:', err);
   process.exit(1);
 });

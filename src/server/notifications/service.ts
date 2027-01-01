@@ -99,9 +99,9 @@ export async function dispatchNotificationRules(eventType: string, notificationI
               : undefined,
         });
         await transport.sendMail({
-          from: String(cfg.from || 'hostqubix@localhost'),
+          from: String(cfg.from || 'connect@localhost'),
           to: String(cfg.to),
-          subject: `[HostQubix Connect] ${payload.title}`,
+          subject: `[Connect] ${payload.title}`,
           text: payload.message,
         });
       }

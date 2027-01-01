@@ -1,16 +1,43 @@
+# Dependencies
 node_modules/
+
+# Build outputs & caches
 .next/
 dist/
+out/
+.turbo/
+*.tsbuildinfo
+.eslintcache
+
+# Testing & coverage
 coverage/
 playwright-report/
 test-results/
+blob-report/
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.key
+*.pem
+*.token
+
+# Local databases & runtime data
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-*.key
 .local-data/
+tmp/
+
+# OS & editor files
 .DS_Store
 Thumbs.db

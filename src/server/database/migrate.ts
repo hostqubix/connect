@@ -155,7 +155,7 @@ export function seedSystemDefaults(sqlite: Database.Database): void {
     db.insert(schema.gatewayInstances)
       .values({
         id: 'gateway_primary',
-        name: 'hostqubix-gateway',
+        name: 'connect-gateway',
         listenHost: process.env.HOSTQUBIX_HOST || DEFAULT_HOST,
         listenPort: Number(process.env.HOSTQUBIX_GATEWAY_PORT || DEFAULT_GATEWAY_PORT),
         status: 'stopped',

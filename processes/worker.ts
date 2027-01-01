@@ -157,6 +157,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[hostqubix-worker] fatal startup error:', err);
+  console.error('[connect-worker] fatal startup error:', err);
   process.exit(1);
 });

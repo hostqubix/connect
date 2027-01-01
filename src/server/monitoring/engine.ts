@@ -133,7 +133,7 @@ async function runHttpCheck(
     }
 
     const reqHeaders: Record<string, string> = {
-      'User-Agent': 'HostQubix-Connect-Monitor/1.0',
+      'User-Agent': 'Connect-Monitor/1.2',
     };
     if (monitor.encryptedRequestHeaders) {
       try {

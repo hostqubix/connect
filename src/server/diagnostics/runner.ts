@@ -131,7 +131,7 @@ export async function runDiagnosticSuite(options: {
             ? `Gateway listener reachable at ${gwHost}:${gwPort}`
             : `Gateway listener is not currently running on ${gwHost}:${gwPort}`,
           details: { host: gwHost, port: gwPort, reachable },
-          remediation: reachable ? null : 'Start hostqubix-gateway via pnpm start or pnpm dev:gateway.',
+          remediation: reachable ? null : 'Start connect-gateway via pnpm start or pnpm dev:gateway.',
         },
         options.runBy,
       ),

@@ -1,4 +1,4 @@
-# HostQubix Connect — Testing Strategy & Results
+# Connect — Testing Strategy & Results
 
 ## Test Suites
 
