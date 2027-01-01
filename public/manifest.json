@@ -1,0 +1,16 @@
+{
+  "name": "Connect",
+  "short_name": "Connect",
+  "description": "Local-first development manager, Cloudflare Tunnel dashboard, health monitor, and HTTP traffic inspector.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "/connect-logo.png",
+      "sizes": "45x48",
+      "type": "image/png"
+    }
+  ]
+}

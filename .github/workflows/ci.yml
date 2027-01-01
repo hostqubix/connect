@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 22
+  PNPM_VERSION: 12
+  HOSTQUBIX_DISABLE_KEYCHAIN: 'true'
+
+jobs:
+  static-checks:
+    name: Typecheck & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+  test-and-build:
+    name: Test & Build (${{ matrix.os }})
+    needs: static-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        run: pnpm test:unit
+
+      - name: Integration tests
+        run: pnpm test:integration
+
+      - name: Security tests
+        run: pnpm test:security
+
+      - name: Test coverage report
+        if: matrix.os == 'ubuntu-latest'
+        run: pnpm test:coverage
+
+      - name: Upload coverage summary
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage/coverage-summary.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Production build (Next.js + process bundles)
+        run: pnpm build
+
+  e2e:
+    name: Playwright E2E
+    needs: static-checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build application
+        run: pnpm build
+
+      - name: Start web server and run E2E tests
+        env:
+          CONNECT_DATA_DIR: ${{ runner.temp }}/connect-e2e-data
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
+        run: |
+          mkdir -p "$CONNECT_DATA_DIR"
+          pnpm start:web > "$RUNNER_TEMP/connect-web.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true' EXIT
+
+          node -e '
+            const url = "http://127.0.0.1:3080/api/health";
+            (async () => {
+              for (let i = 0; i < 60; i++) {
+                try {
+                  const res = await fetch(url);
+                  if (res.ok) process.exit(0);
+                } catch {}
+                await new Promise((r) => setTimeout(r, 1000));
+              }
+              console.error("Timed out waiting for " + url);
+              process.exit(1);
+            })();
+          '
+
+          pnpm test:e2e
+
+      - name: Print server log on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/connect-web.log" || true
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
