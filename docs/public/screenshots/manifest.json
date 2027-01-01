@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2027-01-01T15:25:05.502Z",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "screenshots": [
+    {
+      "file": "onboarding/first-launch-dark.png",
+      "src": "/screenshots/onboarding/first-launch-dark.png",
+      "category": "Onboarding",
+      "caption": "First-time setup wizard (dark theme)",
+      "alt": "First-time setup wizard (dark theme)",
+      "theme": "dark"
+    },
+    {
+      "file": "onboarding/first-launch-light.png",
+      "src": "/screenshots/onboarding/first-launch-light.png",
+      "category": "Onboarding",
+      "caption": "First-time setup wizard (light theme)",
+      "alt": "First-time setup wizard (light theme)",
+      "theme": "light"
+    }
+  ]
+}
