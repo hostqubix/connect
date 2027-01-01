@@ -11,6 +11,7 @@ import {
   PERMISSIONS,
   ROLE_PERMISSIONS,
 } from '@/config/constants';
+import { getInstalledPackageRoot } from '@/config/version';
 import { getDatabase, type DbInstance } from './client';
 import * as schema from './schema';
 
@@ -34,17 +35,25 @@ const PERMISSION_DESCRIPTIONS: Record<string, { category: string; description: s
 };
 
 export function findMigrationsFolder(): string {
-  const candidates = [
-    path.resolve(process.cwd(), 'drizzle'),
-    path.resolve(__dirname, '../../../../drizzle'),
+  const candidates: string[] = [];
+  try {
+    candidates.push(path.join(getInstalledPackageRoot(), 'drizzle'));
+  } catch {
+    // fallback checks below if running in an unusual test harness
+  }
+  candidates.push(
+    path.resolve(__dirname, '../../drizzle'),
     path.resolve(__dirname, '../../../drizzle'),
-  ];
+    path.resolve(__dirname, '../../../../drizzle'),
+  );
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, 'meta', '_journal.json'))) {
       return dir;
     }
   }
-  throw new Error('Could not locate drizzle/ migrations folder.');
+  throw new Error(
+    `Could not locate drizzle/ migrations folder. Checked: ${candidates.join(', ')}`,
+  );
 }
 
 export function seedSystemDefaults(sqlite: Database.Database): void {

@@ -2,7 +2,8 @@ import { spawnSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { APP_VERSION, DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_WEB_PORT } from '@/config/constants';
+import { getInstalledPackageRoot, getInstalledVersion } from '@/config/version';
+import { DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_WEB_PORT } from '@/config/constants';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import { loadOrInitializeMasterKey } from '@/server/encryption/key-store';
 import { isPidAlive, terminatePidGracefully } from '@/server/platforms';
@@ -205,17 +206,7 @@ export async function isPortListening(host: string, port: number, timeoutMs = 60
 }
 
 export function resolvePackageRoot(): string {
-  const candidates = [
-    process.cwd(),
-    path.resolve(__dirname, '../..'),
-    path.resolve(__dirname, '../../..'),
-  ];
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'package.json'))) {
-      return dir;
-    }
-  }
-  return process.cwd();
+  return getInstalledPackageRoot();
 }
 
 export interface SupervisorOptions {
@@ -255,7 +246,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
   const now = new Date().toISOString();
 
   const meta: RuntimeMetadata = {
-    version: APP_VERSION,
+    version: getInstalledVersion(),
     supervisorPid: process.pid,
     supervisorStartTime: selfId?.startTime ?? null,
     host,

@@ -174,40 +174,86 @@ export const CLI_COMMANDS: CliCommandDef[] = [
     related: ['status', 'diagnostics export'],
   },
   {
+    name: 'menu',
+    group: 'lifecycle',
+    description: 'Open the interactive Connect terminal management console.',
+    syntax: 'connect menu',
+    platforms: ALL_PLATFORMS,
+    permissions: 'user',
+    jsonSupport: false,
+    docsPath: 'cli/index.html',
+    examples: ['connect menu', 'connect manage'],
+    related: ['status', 'start', 'doctor'],
+  },
+  {
+    name: 'manage',
+    group: 'lifecycle',
+    description: 'Alias for `connect menu` interactive terminal management console.',
+    syntax: 'connect manage',
+    platforms: ALL_PLATFORMS,
+    permissions: 'user',
+    jsonSupport: false,
+    docsPath: 'cli/index.html',
+    examples: ['connect manage'],
+    related: ['menu', 'status'],
+  },
+  {
+    name: 'repair',
+    group: 'lifecycle',
+    description: 'Safely repair directories, database migrations, integrity, and installed service paths.',
+    syntax: 'connect repair [--json]',
+    platforms: ALL_PLATFORMS,
+    permissions: 'user',
+    jsonSupport: true,
+    docsPath: 'cli/lifecycle.html#doctor',
+    examples: ['connect repair', 'connect repair --json'],
+    related: ['doctor', 'service repair'],
+  },
+  {
     name: 'config',
     group: 'configuration',
-    description: 'Display resolved Connect paths, ports, and release/update configuration.',
-    syntax: 'connect config [show | path]',
+    description: 'Inspect, validate, or update Connect paths, ports, and update configuration.',
+    syntax: 'connect config [show | list | path | validate | get <key> | set <key> <value> | reset]',
     platforms: ALL_PLATFORMS,
     permissions: 'user',
     jsonSupport: true,
     docsPath: 'cli/configuration.html',
-    examples: ['connect config', 'connect config path', 'connect config --json'],
+    examples: ['connect config', 'connect config list', 'connect config path', 'connect config validate', 'connect config set updates.channel stable'],
     related: ['info', 'init'],
   },
   {
     name: 'reset',
     group: 'lifecycle',
-    description: 'Reset local Connect data and return to first-time setup (requires explicit confirmation).',
-    syntax: 'connect reset [--yes]',
+    description: 'Reset local Connect state (requires confirmation; never deletes project source code).',
+    syntax: 'connect reset [--configuration | --database | --all] [--dry-run] [--yes]',
+    options: [
+      { flag: '--configuration', description: 'Reset update/configuration settings only' },
+      { flag: '--database', description: 'Re-create local SQLite database only' },
+      { flag: '--all', description: 'Factory reset all local Connect data (default)' },
+      { flag: '--dry-run', description: 'Preview what would be reset without mutating files' },
+    ],
     platforms: ALL_PLATFORMS,
     permissions: 'user',
-    jsonSupport: false,
+    jsonSupport: true,
     docsPath: 'cli/lifecycle.html#reset',
-    examples: ['connect reset'],
+    examples: ['connect reset --dry-run', 'connect reset --configuration'],
     related: ['uninstall', 'backup create'],
   },
   {
     name: 'uninstall',
     group: 'lifecycle',
-    description: 'Stop services, remove service registration, and clean runtime files. Preserves data by default.',
-    syntax: 'connect uninstall [--purge-data] [--yes]',
-    options: [{ flag: '--purge-data', description: 'Delete all local Connect data directory contents' }],
+    description: 'Stop services, remove service registration, and remove the global npm package. Preserves user data by default.',
+    syntax: 'connect uninstall [--keep-data | --purge-data] [--dry-run] [--yes]',
+    options: [
+      { flag: '--keep-data', description: 'Keep local Connect data directory (default)' },
+      { flag: '--purge-data', description: 'Delete local Connect data directory after confirmation' },
+      { flag: '--dry-run', description: 'Show exact removal and preservation plan without deleting anything' },
+    ],
     platforms: ALL_PLATFORMS,
     permissions: 'user',
-    jsonSupport: false,
-    docsPath: 'cli/lifecycle.html#uninstall',
-    examples: ['connect uninstall', 'connect uninstall --purge-data'],
+    jsonSupport: true,
+    docsPath: 'getting-started/uninstallation.html',
+    examples: ['connect uninstall --dry-run', 'connect uninstall', 'connect uninstall --purge-data'],
     related: ['service uninstall', 'reset'],
   },
   {
@@ -582,12 +628,17 @@ export const CLI_COMMANDS: CliCommandDef[] = [
       related: ['backup create', 'doctor'],
     }),
   ),
-  ...(['create', 'list', 'verify', 'restore', 'delete'] as const).map(
+  ...(['create', 'list', 'verify', 'restore', 'export', 'delete'] as const).map(
     (sub): CliCommandDef => ({
       name: `backup ${sub}`,
       group: 'backup',
       description: `Consistent SQLite backup management: ${sub}.`,
-      syntax: sub === 'create' || sub === 'list' ? `connect backup ${sub}` : `connect backup ${sub} <id>`,
+      syntax:
+        sub === 'create' || sub === 'list'
+          ? `connect backup ${sub}`
+          : sub === 'export'
+            ? 'connect backup export <id> <destinationPath>'
+            : `connect backup ${sub} <id>`,
       platforms: ALL_PLATFORMS,
       permissions: 'user',
       jsonSupport: true,
@@ -612,7 +663,7 @@ export const CLI_COMMANDS: CliCommandDef[] = [
   ),
 
   // GitHub
-  ...(['status', 'auth', 'info', 'sync', 'pull', 'push', 'branches', 'tags', 'releases', 'doctor'] as const).map(
+  ...(['status', 'auth', 'info', 'sync', 'pull', 'push', 'branches', 'tags', 'releases', 'workflows', 'doctor'] as const).map(
     (sub): CliCommandDef => ({
       name: `github ${sub}`,
       group: 'github',

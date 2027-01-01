@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { getInstalledPackageRoot, resolveInstalledCliEntrypoint } from '@/config/version';
 import { commandExists } from '@/server/platforms';
 import { ensureAppDirectories, getAppPaths } from '@/server/storage/paths';
 
@@ -89,15 +90,7 @@ export function detectSystemdLingering(username?: string): boolean | null {
 }
 
 export function resolveCliEntrypoint(): string {
-  const candidates = [
-    path.resolve(process.cwd(), 'dist', 'cli', 'index.js'),
-    path.resolve(__dirname, '../../cli/index.js'),
-    path.resolve(__dirname, '../../../dist/cli/index.js'),
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
-  }
-  return candidates[0]!;
+  return resolveInstalledCliEntrypoint();
 }
 
 export function getServiceUnitPath(platform: NodeJS.Platform = process.platform, scope: ServiceScope = 'user'): string | null {
@@ -369,7 +362,7 @@ export function previewServiceDefinition(options: ServiceInstallOptions = {}): s
     nodeExecutable: options.nodeExecutable || process.execPath,
     cliEntrypoint: options.cliEntrypoint || resolveCliEntrypoint(),
     dataDir: paths.root,
-    workingDirectory: options.workingDirectory || process.cwd(),
+    workingDirectory: options.workingDirectory || getInstalledPackageRoot(),
   };
 
   if (process.platform === 'darwin') {
@@ -424,7 +417,7 @@ export function installService(options: ServiceInstallOptions = {}): ServiceActi
     nodeExecutable: options.nodeExecutable || process.execPath,
     cliEntrypoint: options.cliEntrypoint || resolveCliEntrypoint(),
     dataDir: paths.root,
-    workingDirectory: options.workingDirectory || process.cwd(),
+    workingDirectory: options.workingDirectory || getInstalledPackageRoot(),
   };
 
   fs.mkdirSync(path.dirname(unitPath), { recursive: true });

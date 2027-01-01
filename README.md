@@ -14,19 +14,20 @@
 
 <p align="center">
   <a href="https://github.com/hostqubix/connect"><img src="https://img.shields.io/badge/source-hostqubix%2Fconnect-1d6ee0" alt="Repository" /></a>
-  <img src="https://img.shields.io/badge/version-1.4.0-18b0d4" alt="Version 1.4.0" />
+  <img src="https://img.shields.io/badge/version-1.4.2-18b0d4" alt="Version 1.4.2" />
   <img src="https://img.shields.io/badge/node-%3E%3D24.0.0-339933" alt="Node.js >=24" />
   <a href="https://www.npmjs.com/package/@hostqubix/connect"><img src="https://img.shields.io/badge/npm-%40hostqubix%2Fconnect-cb3837" alt="npm package" /></a>
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" />
 </p>
 
-> **Package & Docs Status:** `@hostqubix/connect@1.4.0` is published under the MIT license via npmjs.com (GitHub Actions OIDC Trusted Publishing configured). The GitHub Pages documentation site (`https://hostqubix.github.io/connect/`) deploys automatically once **Settings → Pages → Source: GitHub Actions** is enabled.
+> **Package & Docs Status:** `@hostqubix/connect` is publicly published under the MIT license via npmjs.com (GitHub Actions OIDC Trusted Publishing with provenance). Full documentation is live at [https://hostqubix.github.io/connect/](https://hostqubix.github.io/connect/).
 
 ## Quick Navigation
 
-- [Documentation Website (intended URL)](https://hostqubix.github.io/connect/)
+- [Documentation Website](https://hostqubix.github.io/connect/)
 - [Installation Guide](docs/getting-started/installation.md)
 - [Quick Start](docs/getting-started/quick-start.md)
+- [Uninstall HostQubix Connect](docs/getting-started/uninstallation.md)
 - [Complete CLI Reference](docs/cli/command-reference.md)
 - [Platform Guides](docs/platforms/compatibility.md)
 - [Screenshot Gallery](docs/screenshots.md)

@@ -2,9 +2,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline/promises';
 import { APP_NAME, APP_VERSION, DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_WEB_PORT } from '@/config/constants';
+import {
+  getInstalledPackageRoot,
+  resolveInstalledCliEntrypoint,
+  resolvePackageMetadata,
+} from '@/config/version';
 import { checkDatabaseIntegrity } from '@/server/database/client';
-import { ensureDatabaseReady } from '@/server/database/migrate';
+import { ensureDatabaseReady, findMigrationsFolder } from '@/server/database/migrate';
 import { runDiagnosticSuite } from '@/server/diagnostics/runner';
 import { buildDocsUrl, getDocsConfig } from '@/server/documentation/config';
 import { generateDocumentationArtifacts } from '@/server/documentation/generator';
@@ -50,7 +56,6 @@ import { type BumpType, type ReleaseChannel } from '@/server/release/versioning'
 import {
   isPortListening,
   isRuntimeRunning,
-  resolvePackageRoot,
   runSupervisor,
   stopRunningSupervisor,
 } from '@/server/runtime/supervisor';
@@ -65,6 +70,7 @@ import {
 } from '@/server/services';
 import { ensureAppDirectories, getAppPaths } from '@/server/storage/paths';
 import { performFactoryReset } from '@/server/system/reset';
+import { buildUninstallPlan, executeUninstall } from '@/server/uninstall/manager';
 import {
   cancelActiveUpdate,
   checkForUpdates,
@@ -80,6 +86,121 @@ import {
 import { handleToolkitCommand } from './handlers-toolkit';
 import { confirmAction, parseArgv, printOutput, statusTag } from './output';
 import { CLI_COMMANDS, EXIT_CODES, GLOBAL_OPTIONS, findCommandDef, searchCommandDefs } from './registry';
+import { createTheme } from './ui';
+
+async function checkWebHealth(host: string, port: number, timeoutMs = 1500): Promise<{ ok: boolean; status: number | null; version: string | null; error?: string }> {
+  try {
+    const res = await fetch(`http://${host}:${port}/api/health`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      return { ok: false, status: res.status, version: null, error: `HTTP ${res.status}` };
+    }
+    const body = (await res.json()) as { ok?: boolean; status?: string; version?: string; data?: { status?: string; version?: string } };
+    const status = body.data?.status ?? body.status ?? null;
+    const version = body.data?.version ?? body.version ?? null;
+    return { ok: status === 'ok', status: res.status, version };
+  } catch (err) {
+    return { ok: false, status: null, version: null, error: (err as Error).message };
+  }
+}
+
+function formatUptime(startedAt: string | null | undefined): string {
+  if (!startedAt) return 'n/a';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
+  const h = Math.floor(diffSec / 3600);
+  const m = Math.floor((diffSec % 3600) / 60);
+  const s = diffSec % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+function runIdempotentInit(): {
+  packageRoot: string;
+  version: string;
+  migrationsFolder: string;
+  paths: ReturnType<typeof ensureAppDirectories>;
+  keyId: string;
+  keySource: string;
+  dbIntegrity: string;
+  queueTotal: number;
+} {
+  const pkg = resolvePackageMetadata();
+  const migrationsFolder = findMigrationsFolder();
+  const paths = ensureAppDirectories();
+  const key = loadOrInitializeMasterKey(paths.root);
+  const { sqlite } = ensureDatabaseReady();
+  const integrity = checkDatabaseIntegrity(sqlite);
+  if (!integrity.ok) {
+    throw new Error(`SQLite integrity check failed: ${integrity.result}`);
+  }
+  const queueStats = getQueueStats();
+  return {
+    packageRoot: pkg.packageRoot,
+    version: pkg.version,
+    migrationsFolder,
+    paths,
+    keyId: key.keyId,
+    keySource: key.source,
+    dbIntegrity: integrity.result,
+    queueTotal: queueStats.total,
+  };
+}
+
+async function runInteractiveMenu(): Promise<void> {
+  const t = createTheme();
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const cliEntry = resolveInstalledCliEntrypoint();
+  const items: Array<{ label: string; args?: string[]; exit?: boolean }> = [
+    { label: 'Open dashboard', args: ['open'] },
+    { label: 'Start Connect', args: ['start', '--no-browser'] },
+    { label: 'Stop Connect', args: ['stop'] },
+    { label: 'Restart Connect', args: ['restart'] },
+    { label: 'Runtime status', args: ['status'] },
+    { label: 'Run diagnostics (doctor)', args: ['doctor'] },
+    { label: 'Database status', args: ['database', 'status'] },
+    { label: 'Background queue status', args: ['queue', 'status'] },
+    { label: 'List backups', args: ['backup', 'list'] },
+    { label: 'Check for updates', args: ['update', '--check'] },
+    { label: 'Native service status', args: ['service', 'status'] },
+    { label: 'Documentation URL', args: ['docs'] },
+    { label: 'Preview uninstall plan', args: ['uninstall', '--dry-run'] },
+    { label: 'Exit', exit: true },
+  ];
+
+  try {
+    while (true) {
+      const runtime = isRuntimeRunning();
+      process.stdout.write(`\n${t.banner(APP_VERSION)}\n`);
+      process.stdout.write(`${t.kv('Runtime', runtime.running ? t.green('Running') : t.dim('Stopped'), 10)}\n`);
+      process.stdout.write(`${t.kv('Docs', buildDocsUrl(), 10)}\n\n`);
+      items.forEach((item, idx) => {
+        process.stdout.write(`  ${String(idx + 1).padStart(2)}) ${item.label}\n`);
+      });
+      let answer: string;
+      try {
+        answer = (await rl.question('\nSelect an option [1-14, q to quit]: ')).trim().toLowerCase();
+      } catch {
+        break;
+      }
+      if (answer === 'q' || answer === 'quit' || answer === 'exit') break;
+      const choice = Number(answer);
+      const selected = Number.isInteger(choice) && choice >= 1 && choice <= items.length ? items[choice - 1] : undefined;
+      if (!selected) {
+        process.stdout.write('Invalid selection.\n');
+        continue;
+      }
+      if (selected.exit) break;
+      if (selected.args) {
+        process.stdout.write('\n');
+        spawnSync(process.execPath, [cliEntry, ...selected.args], { stdio: 'inherit' });
+      }
+    }
+  } finally {
+    rl.close();
+  }
+}
 
 function openUrlInBrowser(url: string): boolean {
   try {
@@ -192,21 +313,54 @@ async function main() {
   const sub = positionals[1];
   const rest = positionals.slice(2);
 
+  if (cmd === 'menu' || cmd === 'manage' || (!cmd && !flags.help && !flags.json && process.stdin.isTTY && process.stdout.isTTY)) {
+    await runInteractiveMenu();
+    return;
+  }
+
   if (!cmd || cmd === 'help' || (flags.help && cmd !== 'docs')) {
     printHelp(cmd === 'help' ? positionals.slice(1).join(' ') : cmd && cmd !== 'help' ? `${cmd}${sub ? ` ${sub}` : ''}` : undefined);
     return;
   }
 
   const scope: ServiceScope = flags.system ? 'system' : 'user';
+  const theme = createTheme(flags);
 
   // INIT
   if (cmd === 'init') {
-    const paths = ensureAppDirectories();
-    const key = loadOrInitializeMasterKey(paths.root);
-    ensureDatabaseReady();
+    const init = runIdempotentInit();
+    const text = [
+      theme.banner(init.version),
+      theme.section('System Environment'),
+      theme.kv('Platform', `${os.platform()} ${os.arch()}`),
+      theme.kv('Node.js', process.version),
+      theme.kv('Package root', init.packageRoot),
+      theme.kv('Database', 'SQLite (WAL)'),
+      theme.kv('Data directory', init.paths.root),
+      theme.section('Initializing Connect'),
+      `  ${theme.okIcon()} Installation integrity`,
+      `  ${theme.okIcon()} Migrations folder (${path.basename(init.migrationsFolder)})`,
+      `  ${theme.okIcon()} Application directories`,
+      `  ${theme.okIcon()} Encryption key (${init.keyId}, ${init.keySource})`,
+      `  ${theme.okIcon()} SQLite database & integrity (${init.dbIntegrity})`,
+      `  ${theme.okIcon()} Background queue (${init.queueTotal} job(s))`,
+      '',
+      `${theme.green('Initialization complete.')} Run \`connect start\` to launch.`,
+    ].join('\n');
     printOutput(
-      { initialized: true, dataDir: paths.root, databaseFile: paths.databaseFile, keyId: key.keyId, keySource: key.source },
-      `Initialized HostQubix Connect\n  Data directory: ${paths.root}\n  Database:       ${paths.databaseFile}\n  Master key:     ${key.keyId} (${key.source})`,
+      {
+        initialized: true,
+        version: init.version,
+        packageRoot: init.packageRoot,
+        migrationsFolder: init.migrationsFolder,
+        dataDir: init.paths.root,
+        databaseFile: init.paths.databaseFile,
+        keyId: init.keyId,
+        keySource: init.keySource,
+        databaseIntegrity: init.dbIntegrity,
+        queueJobs: init.queueTotal,
+      },
+      text,
       flags,
     );
     return;
@@ -225,6 +379,18 @@ async function main() {
     const webPort = typeof flags.port === 'string' ? Number(flags.port) : Number(process.env.HOSTQUBIX_WEB_PORT || DEFAULT_WEB_PORT);
     const gatewayPort = Number(process.env.HOSTQUBIX_GATEWAY_PORT || DEFAULT_GATEWAY_PORT);
 
+    // Run idempotent initialization BEFORE launching supervisor so missing
+    // migrations, directories, keys, or corrupt DB fail immediately and clearly.
+    let init: ReturnType<typeof runIdempotentInit>;
+    try {
+      init = runIdempotentInit();
+    } catch (err) {
+      const msg = `Initialization failed: ${(err as Error).message}`;
+      printOutput({ started: false, ready: false, state: 'FAILED', error: msg }, `${theme.errIcon()} ${msg}`, flags);
+      process.exitCode = 1;
+      return;
+    }
+
     if (flags.foreground) {
       await runSupervisor({ host, webPort, gatewayPort });
       return;
@@ -240,23 +406,31 @@ async function main() {
 
     const running = isRuntimeRunning();
     if (running.running) {
-      const url = `http://${running.meta?.host ?? host}:${running.meta?.webPort ?? webPort}`;
-      printOutput({ running: true, alreadyRunning: true, url, pid: running.meta?.supervisorPid }, `Connect is already running at ${url} (PID ${running.meta?.supervisorPid}).`, flags);
+      const actualHost = running.meta?.host ?? host;
+      const actualWebPort = running.meta?.webPort ?? webPort;
+      const url = `http://${actualHost}:${actualWebPort}`;
+      const webHealth = await checkWebHealth(actualHost, actualWebPort, 1500);
+      printOutput(
+        { running: true, ready: webHealth.ok, alreadyRunning: true, url, pid: running.meta?.supervisorPid, health: webHealth },
+        `Connect is already running at ${url} (PID ${running.meta?.supervisorPid}, health=${webHealth.ok ? 'READY' : 'DEGRADED'}).`,
+        flags,
+      );
       return;
     }
 
     const webBusy = await isPortListening(host, webPort);
     if (webBusy) {
-      process.stderr.write(`Port ${webPort} is already in use. Specify --port <port> or stop the conflicting process.\n`);
+      const msg = `Port ${webPort} is already in use. Specify --port <port> or stop the conflicting process.`;
+      printOutput({ started: false, ready: false, state: 'FAILED', error: msg }, `${theme.errIcon()} ${msg}`, flags);
       process.exitCode = 1;
       return;
     }
 
-    const paths = ensureAppDirectories();
-    const cliEntry = path.resolve(__dirname, 'index.js');
+    const paths = init.paths;
+    const cliEntry = resolveInstalledCliEntrypoint(init.packageRoot);
     const logFd = fs.openSync(path.join(paths.logsDir, 'supervisor-bootstrap.log'), 'a', 0o600);
     const child = spawn(process.execPath, [cliEntry, 'runtime', 'run', '--port', String(webPort)], {
-      cwd: resolvePackageRoot(),
+      cwd: init.packageRoot,
       detached: true,
       shell: false,
       stdio: ['ignore', logFd, logFd],
@@ -265,22 +439,62 @@ async function main() {
     fs.closeSync(logFd);
     child.unref();
 
-    let ready = false;
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 300));
-      if (await isPortListening(host, webPort)) {
-        ready = true;
-        break;
-      }
+    const url = `http://${host}:${webPort}`;
+    const gatewayUrl = `http://${host}:${gatewayPort}`;
+    const deadlineMs = typeof flags.timeout === 'string' ? Number(flags.timeout) : 20_000;
+    const deadline = Date.now() + deadlineMs;
+    let webHealth: Awaited<ReturnType<typeof checkWebHealth>> = { ok: false, status: null, version: null };
+    let gatewayReady = false;
+
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 350));
+      [webHealth, gatewayReady] = await Promise.all([
+        checkWebHealth(host, webPort, 1500),
+        isPortListening(host, gatewayPort, 600),
+      ]);
+      if (webHealth.ok && gatewayReady) break;
     }
 
-    const url = `http://${host}:${webPort}`;
+    const dbOk = init.dbIntegrity === 'ok';
+    const ready = webHealth.ok && gatewayReady && dbOk;
+    const state = ready ? 'READY' : webHealth.ok || gatewayReady ? 'DEGRADED' : 'FAILED';
+    const text = [
+      `HostQubix Connect ${init.version} — ${state === 'READY' ? theme.green('READY') : state === 'DEGRADED' ? theme.yellow('DEGRADED') : theme.red('FAILED')}`,
+      theme.kv('Supervisor', `PID ${child.pid ?? 'unknown'}`, 14),
+      theme.kv('Dashboard', `${url} (${webHealth.ok ? 'HTTP 200 ok' : webHealth.error || 'unhealthy'})`, 14),
+      theme.kv('Gateway', `${gatewayUrl} (${gatewayReady ? 'listening' : 'not listening'})`, 14),
+      theme.kv('Database', `${init.dbIntegrity} (SQLite)`, 14),
+      theme.kv('Queue', `operational (${init.queueTotal} job(s))`, 14),
+      theme.kv('Data dir', paths.root, 14),
+      ...(!ready
+        ? ['', `${theme.warnIcon()} Check logs: \`connect logs --component web\` and \`connect doctor\`.`]
+        : []),
+    ].join('\n');
+
     printOutput(
-      { started: true, ready, pid: child.pid, url, gatewayUrl: `http://${host}:${gatewayPort}` },
-      `HostQubix Connect started (PID ${child.pid})\n  Dashboard: ${url}\n  Gateway:   http://${host}:${gatewayPort}\n  Ready:     ${ready ? 'yes' : 'still starting (check `connect status`)'}`,
+      {
+        started: true,
+        ready,
+        state,
+        pid: child.pid,
+        version: init.version,
+        url,
+        gatewayUrl,
+        checks: {
+          web: webHealth,
+          gateway: { listening: gatewayReady },
+          database: { integrity: init.dbIntegrity, ok: dbOk },
+          queue: { operational: true, total: init.queueTotal },
+        },
+      },
+      text,
       flags,
     );
-    if (!flags['no-browser'] && ready && process.stdout.isTTY) {
+    if (!ready) {
+      process.exitCode = 1;
+      return;
+    }
+    if (!flags['no-browser'] && process.stdout.isTTY) {
       openUrlInBrowser(url);
     }
     return;
@@ -310,17 +524,39 @@ async function main() {
       return;
     }
     await stopRunningSupervisor({ timeoutMs: 15_000 });
-    const paths = ensureAppDirectories();
-    const cliEntry = path.resolve(__dirname, 'index.js');
-    const child = spawn(process.execPath, [cliEntry, 'runtime', 'run'], {
-      cwd: resolvePackageRoot(),
+    const init = runIdempotentInit();
+    const paths = init.paths;
+    const host = process.env.HOSTQUBIX_HOST || DEFAULT_HOST;
+    const webPort = typeof flags.port === 'string' ? Number(flags.port) : Number(process.env.HOSTQUBIX_WEB_PORT || DEFAULT_WEB_PORT);
+    const gatewayPort = Number(process.env.HOSTQUBIX_GATEWAY_PORT || DEFAULT_GATEWAY_PORT);
+    const cliEntry = resolveInstalledCliEntrypoint(init.packageRoot);
+    const child = spawn(process.execPath, [cliEntry, 'runtime', 'run', '--port', String(webPort)], {
+      cwd: init.packageRoot,
       detached: true,
       stdio: 'ignore',
       shell: false,
-      env: { ...process.env, CONNECT_HOME: paths.root },
+      env: { ...process.env, CONNECT_HOME: paths.root, HOSTQUBIX_WEB_PORT: String(webPort) },
     });
     child.unref();
-    printOutput({ restarted: true, pid: child.pid }, `Restarted Connect supervisor (PID ${child.pid}).`, flags);
+
+    const deadline = Date.now() + 20_000;
+    let webHealth: Awaited<ReturnType<typeof checkWebHealth>> = { ok: false, status: null, version: null };
+    let gatewayReady = false;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 350));
+      [webHealth, gatewayReady] = await Promise.all([
+        checkWebHealth(host, webPort, 1500),
+        isPortListening(host, gatewayPort, 600),
+      ]);
+      if (webHealth.ok && gatewayReady) break;
+    }
+    const ready = webHealth.ok && gatewayReady;
+    printOutput(
+      { restarted: true, ready, pid: child.pid, web: webHealth, gatewayListening: gatewayReady },
+      `Restarted Connect supervisor (PID ${child.pid}) — ${ready ? 'READY' : 'DEGRADED'}.`,
+      flags,
+    );
+    if (!ready) process.exitCode = 1;
     return;
   }
 
@@ -329,40 +565,82 @@ async function main() {
     const paths = getAppPaths();
     const runtime = isRuntimeRunning(paths.root);
     const svc = getServiceStatus('user');
-    let queueStats = null;
-    let dbHealth = 'unknown';
+    const host = runtime.meta?.host ?? DEFAULT_HOST;
+    const webPort = runtime.meta?.webPort ?? DEFAULT_WEB_PORT;
+    const gatewayPort = runtime.meta?.gatewayPort ?? DEFAULT_GATEWAY_PORT;
+    let queueStats: ReturnType<typeof getQueueStats> | null = null;
+    let dbHealth = 'uninitialized';
     try {
-      const { sqlite } = ensureDatabaseReady();
-      dbHealth = checkDatabaseIntegrity(sqlite).result;
-      queueStats = getQueueStats();
+      if (fs.existsSync(paths.databaseFile)) {
+        const { sqlite } = ensureDatabaseReady();
+        dbHealth = checkDatabaseIntegrity(sqlite).result;
+        queueStats = getQueueStats();
+      }
     } catch {
-      dbHealth = 'uninitialized';
+      dbHealth = 'error';
     }
+
+    const [webHealth, gatewayListening] = runtime.running
+      ? await Promise.all([checkWebHealth(host, webPort, 1200), isPortListening(host, gatewayPort, 500)])
+      : [{ ok: false, status: null, version: null }, false];
+
+    const dbHealthy = dbHealth === 'ok';
+    const queueHealthy = queueStats !== null;
+    const health = !runtime.running
+      ? 'STOPPED'
+      : webHealth.ok && gatewayListening && dbHealthy && queueHealthy
+        ? 'HEALTHY'
+        : 'DEGRADED';
+
     const payload = {
       installedVersion: APP_VERSION,
       runningVersion: runtime.meta?.version ?? null,
-      runtimeState: runtime.running ? runtime.meta?.status ?? 'running' : 'stopped',
+      runtimeState: runtime.running ? (health === 'HEALTHY' ? 'READY' : 'DEGRADED') : 'STOPPED',
+      health,
+      uptime: runtime.running ? formatUptime(runtime.meta?.startedAt) : null,
       supervisorPid: runtime.running ? runtime.meta?.supervisorPid ?? null : null,
-      dashboardUrl: `http://${runtime.meta?.host ?? DEFAULT_HOST}:${runtime.meta?.webPort ?? DEFAULT_WEB_PORT}`,
-      gatewayUrl: `http://${runtime.meta?.host ?? DEFAULT_HOST}:${runtime.meta?.gatewayPort ?? DEFAULT_GATEWAY_PORT}`,
+      dashboardUrl: `http://${host}:${webPort}`,
+      gatewayUrl: `http://${host}:${gatewayPort}`,
       service: { kind: svc.kind, installed: svc.installed, enabled: svc.enabled, running: svc.running },
+      autostart: svc.enabled,
       components: runtime.meta?.components ?? null,
+      checks: {
+        web: webHealth,
+        gatewayListening,
+        databaseHealth: dbHealth,
+        queueOperational: queueHealthy,
+      },
       queue: queueStats,
       databaseHealth: dbHealth,
       dataDir: paths.root,
       logDir: paths.logsDir,
       memoryMb: Number((process.memoryUsage().rss / (1024 * 1024)).toFixed(1)),
+      nodeVersion: process.version,
     };
+
+    const componentRows = [
+      ['Web', runtime.running ? (webHealth.ok ? 'Healthy' : 'Unhealthy') : 'Stopped', `${host}:${webPort}`],
+      ['Worker', runtime.running ? (runtime.meta?.components?.worker?.status ?? 'running') : 'Stopped', 'Background'],
+      ['Gateway', runtime.running ? (gatewayListening ? 'Listening' : 'Down') : 'Stopped', `${host}:${gatewayPort}`],
+      ['Database', dbHealthy ? 'Healthy' : dbHealth, 'SQLite'],
+      ['Queue', queueStats ? (queueStats.paused ? 'Paused' : 'Operational') : 'Unavailable', queueStats ? `${queueStats.counts.pending} pending / ${queueStats.counts.failed} failed` : 'n/a'],
+    ];
+
     const text = [
-      `HostQubix Connect v${APP_VERSION}`,
-      `  Runtime:    ${payload.runtimeState}${payload.supervisorPid ? ` (PID ${payload.supervisorPid})` : ''}`,
-      `  Dashboard:  ${payload.dashboardUrl}`,
-      `  Gateway:    ${payload.gatewayUrl}`,
-      `  Service:    ${svc.kind} (${svc.installed ? `installed, autostart=${svc.enabled}, running=${svc.running}` : 'not installed'})`,
-      `  Database:   ${dbHealth}`,
-      `  Queue:      ${queueStats ? `pending=${queueStats.counts.pending}, failed=${queueStats.counts.failed}, paused=${queueStats.paused}` : 'unavailable'}`,
-      `  Data Dir:   ${paths.root}`,
-      `  Logs Dir:   ${paths.logsDir}`,
+      `${theme.bold(`HostQubix Connect ${APP_VERSION}`)}`,
+      '',
+      theme.kv('Runtime', `${theme.statusDot(runtime.running)} ${payload.runtimeState}`),
+      theme.kv('Health', `${theme.statusDot(health === 'HEALTHY')} ${health}`),
+      ...(payload.uptime ? [theme.kv('Uptime', payload.uptime)] : []),
+      ...(payload.supervisorPid ? [theme.kv('Supervisor', `PID ${payload.supervisorPid}`)] : []),
+      theme.section('Components'),
+      theme.table(['Component', 'Status', 'Address / Info'], componentRows),
+      theme.section('Environment'),
+      theme.kv('Service', `${svc.kind} (${svc.installed ? `installed, running=${svc.running}` : 'not installed'})`),
+      theme.kv('Autostart', svc.enabled ? 'Enabled' : 'Disabled'),
+      theme.kv('Memory (CLI)', `${payload.memoryMb} MiB`),
+      theme.kv('Dashboard', payload.dashboardUrl),
+      theme.kv('Data directory', paths.root),
     ].join('\n');
     printOutput(payload, text, flags);
     return;
@@ -379,20 +657,64 @@ async function main() {
     const key = getMasterKeyStatus(paths.root);
     const svcChecks = runServiceDoctor('user');
     const results = await runDiagnosticSuite();
+    let pkgCheck: { check: string; status: 'PASS' | 'ERROR'; message: string };
+    try {
+      const meta = resolvePackageMetadata();
+      const mig = findMigrationsFolder();
+      pkgCheck = { check: 'package-assets', status: 'PASS', message: `${meta.name}@${meta.version} (migrations: ${mig})` };
+    } catch (err) {
+      pkgCheck = { check: 'package-assets', status: 'ERROR', message: (err as Error).message };
+    }
     const checks = [
       { check: 'node', status: Number(process.versions.node.split('.')[0]) >= 24 ? 'PASS' : 'ERROR', message: `Node.js ${process.version} (${caps.osName}/${caps.arch})` },
+      pkgCheck,
       { check: 'data-dir', status: fs.existsSync(paths.root) ? 'PASS' : 'WARNING', message: paths.root },
       { check: 'master-key', status: key.initialized ? 'PASS' : 'WARNING', message: key.initialized ? `${key.keyId} (${key.source})` : 'Not initialized yet (run `connect init`)' },
       ...svcChecks,
       ...results.map((r) => ({ check: r.checkType, status: r.status === 'pass' ? 'PASS' : r.status === 'warn' ? 'WARNING' : 'ERROR', message: `${r.summary} (${r.durationMs}ms)` })),
     ];
+    const passed = checks.filter((c) => c.status === 'PASS').length;
+    const warnings = checks.filter((c) => c.status === 'WARNING').length;
+    const failed = checks.filter((c) => c.status === 'ERROR').length;
+    const text = [
+      `${theme.bold(`HostQubix Connect Doctor (v${APP_VERSION})`)}`,
+      '',
+      ...checks.map((c) => {
+        const icon = c.status === 'PASS' ? theme.okIcon() : c.status === 'WARNING' ? theme.warnIcon() : theme.errIcon();
+        return `  ${icon} ${c.check.padEnd(18)} ${c.message}`;
+      }),
+      theme.section('Diagnostics complete'),
+      theme.kv('Passed', String(passed), 10),
+      theme.kv('Warnings', String(warnings), 10),
+      theme.kv('Failed', String(failed), 10),
+    ].join('\n');
     printOutput(
-      { platform: caps, checks },
-      `=== HostQubix Connect Doctor (v${APP_VERSION}) ===\n` +
-        checks.map((c) => `${statusTag(c.status)} ${c.check.padEnd(18)} ${c.message}`).join('\n'),
+      { platform: caps, checks, summary: { passed, warnings, failed } },
+      text,
       flags,
     );
-    if (checks.some((c) => c.status === 'ERROR')) process.exitCode = 3;
+    if (failed > 0) process.exitCode = 3;
+    return;
+  }
+
+  // REPAIR
+  if (cmd === 'repair') {
+    const init = runIdempotentInit();
+    const svc = getServiceStatus('user');
+    const svcRepair = svc.installed ? repairService('user') : null;
+    const payload = {
+      repaired: true,
+      version: init.version,
+      databaseIntegrity: init.dbIntegrity,
+      migrationsFolder: init.migrationsFolder,
+      serviceRepair: svcRepair,
+    };
+    const text = [
+      `${theme.okIcon()} Repaired directories, encryption key, database migrations (${init.dbIntegrity}), and queue.`,
+      ...(svcRepair ? [`${svcRepair.ok ? theme.okIcon() : theme.warnIcon()} Service repair: ${svcRepair.message}`] : ['  No native user service installed to repair.']),
+    ].join('\n');
+    printOutput(payload, text, flags);
+    if (svcRepair && !svcRepair.ok) process.exitCode = 1;
     return;
   }
 
@@ -445,13 +767,82 @@ async function main() {
   // CONFIG
   if (cmd === 'config') {
     const paths = getAppPaths();
+    const updateSettings = loadUpdateSettings(paths.root);
+    const cfgObj = {
+      paths: {
+        root: paths.root,
+        configDir: paths.configDir,
+        databaseFile: paths.databaseFile,
+        logsDir: paths.logsDir,
+        backupsDir: paths.backupsDir,
+      },
+      ports: { web: DEFAULT_WEB_PORT, gateway: DEFAULT_GATEWAY_PORT, host: DEFAULT_HOST },
+      updates: updateSettings,
+    };
     if (sub === 'path') {
       printOutput({ configDir: paths.configDir, dataDir: paths.root }, paths.configDir, flags);
       return;
     }
+    if (sub === 'validate') {
+      const validPolicy = ['disabled', 'notify', 'automatic'].includes(updateSettings.policy);
+      const validChannel = ['stable', 'beta', 'alpha', 'rc'].includes(updateSettings.channel);
+      const ok = validPolicy && validChannel;
+      printOutput(
+        { ok, validPolicy, validChannel, config: cfgObj },
+        ok ? `${theme.okIcon()} Configuration is valid.` : `${theme.errIcon()} Invalid update configuration.`,
+        flags,
+      );
+      if (!ok) process.exitCode = 3;
+      return;
+    }
+    if (sub === 'get') {
+      const key = rest[0] || '';
+      const map: Record<string, unknown> = {
+        'paths.root': paths.root,
+        'paths.configDir': paths.configDir,
+        'paths.databaseFile': paths.databaseFile,
+        'paths.logsDir': paths.logsDir,
+        'ports.web': DEFAULT_WEB_PORT,
+        'ports.gateway': DEFAULT_GATEWAY_PORT,
+        'updates.policy': updateSettings.policy,
+        'updates.channel': updateSettings.channel,
+      };
+      if (!(key in map)) {
+        process.stderr.write(`Unknown config key "${key}".\n`);
+        process.exitCode = 2;
+        return;
+      }
+      printOutput({ key, value: map[key] }, String(map[key]), flags);
+      return;
+    }
+    if (sub === 'set') {
+      const key = rest[0] || '';
+      const value = rest[1] || '';
+      if (key === 'updates.policy' && ['disabled', 'notify', 'automatic'].includes(value)) {
+        const next = { ...updateSettings, policy: value as 'disabled' | 'notify' | 'automatic' };
+        saveUpdateSettings(next, paths.root);
+        printOutput({ key, value }, `Set ${key} = ${value}`, flags);
+        return;
+      }
+      if (key === 'updates.channel' && ['stable', 'beta', 'alpha', 'rc'].includes(value)) {
+        const next = { ...updateSettings, channel: value as UpdateChannel };
+        saveUpdateSettings(next, paths.root);
+        printOutput({ key, value }, `Set ${key} = ${value}`, flags);
+        return;
+      }
+      process.stderr.write(`Unsupported or invalid config key/value: ${key}=${value}\nAllowed: updates.policy (disabled|notify|automatic), updates.channel (stable|beta|alpha|rc)\n`);
+      process.exitCode = 2;
+      return;
+    }
+    if (sub === 'reset') {
+      const defaults = { ...updateSettings, policy: 'notify' as const, channel: 'stable' as const };
+      saveUpdateSettings(defaults, paths.root);
+      printOutput({ reset: true, updates: defaults }, 'Reset update configuration to defaults (policy=notify, channel=stable).', flags);
+      return;
+    }
     printOutput(
-      { paths, ports: { web: DEFAULT_WEB_PORT, gateway: DEFAULT_GATEWAY_PORT, host: DEFAULT_HOST }, updates: loadUpdateSettings(paths.root) },
-      JSON.stringify({ paths, ports: { web: DEFAULT_WEB_PORT, gateway: DEFAULT_GATEWAY_PORT }, updates: loadUpdateSettings(paths.root) }, null, 2),
+      cfgObj,
+      JSON.stringify(cfgObj, null, 2),
       flags,
     );
     return;
@@ -459,35 +850,86 @@ async function main() {
 
   // RESET
   if (cmd === 'reset') {
-    const ok = await confirmAction('Factory reset all local Connect data? (Your project source code is never deleted)', Boolean(flags.yes));
+    const paths = getAppPaths();
+    const scopeMode = flags.configuration ? 'configuration' : flags.database ? 'database' : 'all';
+    const targetList =
+      scopeMode === 'configuration'
+        ? [path.join(paths.updatesDir, 'settings.json')]
+        : scopeMode === 'database'
+          ? [paths.databaseFile, `${paths.databaseFile}-wal`, `${paths.databaseFile}-shm`]
+          : [paths.root];
+    if (flags['dry-run']) {
+      printOutput(
+        { dryRun: true, scope: scopeMode, wouldReset: targetList },
+        `Reset dry run (scope: ${scopeMode}):\n${targetList.map((p) => `  - ${p}`).join('\n')}\nProject source code is never deleted.`,
+        flags,
+      );
+      return;
+    }
+    const ok = await confirmAction(
+      `Reset local Connect ${scopeMode} data? (Your project source code is never deleted)`,
+      Boolean(flags.yes),
+    );
     if (!ok) {
       process.stdout.write('Cancelled.\n');
       return;
     }
+    if (scopeMode === 'configuration') {
+      const f = path.join(paths.updatesDir, 'settings.json');
+      if (fs.existsSync(f)) fs.rmSync(f, { force: true });
+      printOutput({ reset: true, scope: scopeMode }, 'Configuration settings reset to defaults.', flags);
+      return;
+    }
+    if (scopeMode === 'database') {
+      await stopRunningSupervisor({ timeoutMs: 10_000 });
+      for (const f of targetList) {
+        if (fs.existsSync(f)) fs.rmSync(f, { force: true });
+      }
+      printOutput({ reset: true, scope: scopeMode }, 'Local database cleared. Run `connect init` or `connect start` to recreate it.', flags);
+      return;
+    }
     await performFactoryReset({ stopProcesses: true });
-    process.stdout.write('Connect local data has been reset.\n');
+    printOutput({ reset: true, scope: scopeMode }, 'Connect local data has been reset.', flags);
     return;
   }
 
   // UNINSTALL
   if (cmd === 'uninstall') {
-    const purge = Boolean(flags['purge-data']);
-    const msg = purge
-      ? 'Stop Connect, remove services, AND purge all local data?'
-      : 'Stop Connect and remove native service registration? (User data will be preserved)';
-    const ok = await confirmAction(msg, Boolean(flags.yes));
-    if (!ok) return;
-    await stopRunningSupervisor({ timeoutMs: 10_000 });
-    uninstallService('user');
-    if (purge) {
-      const root = getAppPaths().root;
-      if (fs.existsSync(root)) fs.rmSync(root, { recursive: true, force: true });
+    const purge = Boolean(flags['purge-data']) && !Boolean(flags['keep-data']);
+    const dryRun = Boolean(flags['dry-run']);
+    const plan = buildUninstallPlan({ purgeData: purge });
+    const planText = [
+      `${theme.bold(`Uninstall HostQubix Connect ${plan.installedVersion}`)}${dryRun ? ' (DRY RUN)' : ''}`,
+      '',
+      theme.kv('Package', `${plan.packageName} (${plan.isGlobalNpmInstall ? 'global npm' : 'local/source'})`),
+      theme.kv('Install path', plan.installPath),
+      theme.kv('Data dir', plan.dataDir),
+      theme.kv('Runtime', plan.runtimeRunning ? 'Running (will stop)' : 'Stopped'),
+      theme.section('Will remove'),
+      ...plan.willRemove.map((item) => `  ${theme.errIcon()} ${item}`),
+      theme.section('Will preserve'),
+      ...plan.willPreserve.map((item) => `  ${theme.okIcon()} ${item}`),
+      '',
+    ].join('\n');
+
+    if (dryRun) {
+      printOutput({ dryRun: true, plan }, `${planText}Dry run complete. Nothing was removed.`, flags);
+      return;
     }
-    printOutput(
-      { uninstalled: true, purgedData: purge },
-      `Uninstalled Connect services${purge ? ' and purged local data' : ' (user data preserved)'}.\nTo remove the global package: npm uninstall -g @hostqubix/connect`,
-      flags,
-    );
+
+    if (!flags.json) process.stdout.write(planText);
+    const msg = purge
+      ? `Stop Connect, remove services, ${plan.isGlobalNpmInstall ? 'uninstall global package, ' : ''}AND permanently purge ${plan.dataDir}?`
+      : `Stop Connect, remove native services${plan.isGlobalNpmInstall ? ', and uninstall global package' : ''}? (User data will be preserved)`;
+    const ok = await confirmAction(msg, Boolean(flags.yes));
+    if (!ok) {
+      process.stdout.write('Uninstall cancelled.\n');
+      return;
+    }
+
+    const res = await executeUninstall({ purgeData: purge, dryRun: false });
+    printOutput(res, res.message, flags);
+    if (!res.ok) process.exitCode = 1;
     return;
   }
 
@@ -786,6 +1228,14 @@ async function main() {
     if (sub === 'doctor') {
       const checks = runGitHubDoctor();
       printOutput({ checks }, checks.map((c) => `${statusTag(c.status)} ${c.check.padEnd(18)} ${c.message}`).join('\n'), flags);
+      return;
+    }
+    if (sub === 'workflows') {
+      const wfDir = path.join(getInstalledPackageRoot(), '.github', 'workflows');
+      const altDir = path.join(process.cwd(), '.github', 'workflows');
+      const dir = fs.existsSync(wfDir) ? wfDir : fs.existsSync(altDir) ? altDir : null;
+      const workflows = dir ? fs.readdirSync(dir).filter((f) => f.endsWith('.yml') || f.endsWith('.yaml')).sort() : [];
+      printOutput({ directory: dir, workflows }, workflows.length ? workflows.map((w) => `- ${w}`).join('\n') : 'No workflow files found.', flags);
       return;
     }
     if (sub === 'push') {

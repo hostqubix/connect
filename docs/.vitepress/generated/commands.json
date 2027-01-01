@@ -336,10 +336,76 @@
       ]
     },
     {
+      "name": "menu",
+      "group": "lifecycle",
+      "description": "Open the interactive Connect terminal management console.",
+      "syntax": "connect menu",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/index.html",
+      "examples": [
+        "connect menu",
+        "connect manage"
+      ],
+      "related": [
+        "status",
+        "start",
+        "doctor"
+      ]
+    },
+    {
+      "name": "manage",
+      "group": "lifecycle",
+      "description": "Alias for `connect menu` interactive terminal management console.",
+      "syntax": "connect manage",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/index.html",
+      "examples": [
+        "connect manage"
+      ],
+      "related": [
+        "menu",
+        "status"
+      ]
+    },
+    {
+      "name": "repair",
+      "group": "lifecycle",
+      "description": "Safely repair directories, database migrations, integrity, and installed service paths.",
+      "syntax": "connect repair [--json]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#doctor",
+      "examples": [
+        "connect repair",
+        "connect repair --json"
+      ],
+      "related": [
+        "doctor",
+        "service repair"
+      ]
+    },
+    {
       "name": "config",
       "group": "configuration",
-      "description": "Display resolved Connect paths, ports, and release/update configuration.",
-      "syntax": "connect config [show | path]",
+      "description": "Inspect, validate, or update Connect paths, ports, and update configuration.",
+      "syntax": "connect config [show | list | path | validate | get <key> | set <key> <value> | reset]",
       "platforms": [
         "windows",
         "macos",
@@ -350,8 +416,10 @@
       "docsPath": "cli/configuration.html",
       "examples": [
         "connect config",
+        "connect config list",
         "connect config path",
-        "connect config --json"
+        "connect config validate",
+        "connect config set updates.channel stable"
       ],
       "related": [
         "info",
@@ -361,18 +429,37 @@
     {
       "name": "reset",
       "group": "lifecycle",
-      "description": "Reset local Connect data and return to first-time setup (requires explicit confirmation).",
-      "syntax": "connect reset [--yes]",
+      "description": "Reset local Connect state (requires confirmation; never deletes project source code).",
+      "syntax": "connect reset [--configuration | --database | --all] [--dry-run] [--yes]",
+      "options": [
+        {
+          "flag": "--configuration",
+          "description": "Reset update/configuration settings only"
+        },
+        {
+          "flag": "--database",
+          "description": "Re-create local SQLite database only"
+        },
+        {
+          "flag": "--all",
+          "description": "Factory reset all local Connect data (default)"
+        },
+        {
+          "flag": "--dry-run",
+          "description": "Preview what would be reset without mutating files"
+        }
+      ],
       "platforms": [
         "windows",
         "macos",
         "linux"
       ],
       "permissions": "user",
-      "jsonSupport": false,
+      "jsonSupport": true,
       "docsPath": "cli/lifecycle.html#reset",
       "examples": [
-        "connect reset"
+        "connect reset --dry-run",
+        "connect reset --configuration"
       ],
       "related": [
         "uninstall",
@@ -382,12 +469,20 @@
     {
       "name": "uninstall",
       "group": "lifecycle",
-      "description": "Stop services, remove service registration, and clean runtime files. Preserves data by default.",
-      "syntax": "connect uninstall [--purge-data] [--yes]",
+      "description": "Stop services, remove service registration, and remove the global npm package. Preserves user data by default.",
+      "syntax": "connect uninstall [--keep-data | --purge-data] [--dry-run] [--yes]",
       "options": [
         {
+          "flag": "--keep-data",
+          "description": "Keep local Connect data directory (default)"
+        },
+        {
           "flag": "--purge-data",
-          "description": "Delete all local Connect data directory contents"
+          "description": "Delete local Connect data directory after confirmation"
+        },
+        {
+          "flag": "--dry-run",
+          "description": "Show exact removal and preservation plan without deleting anything"
         }
       ],
       "platforms": [
@@ -396,9 +491,10 @@
         "linux"
       ],
       "permissions": "user",
-      "jsonSupport": false,
-      "docsPath": "cli/lifecycle.html#uninstall",
+      "jsonSupport": true,
+      "docsPath": "getting-started/uninstallation.html",
       "examples": [
+        "connect uninstall --dry-run",
         "connect uninstall",
         "connect uninstall --purge-data"
       ],
@@ -3272,6 +3368,27 @@
       ]
     },
     {
+      "name": "backup export",
+      "group": "backup",
+      "description": "Consistent SQLite backup management: export.",
+      "syntax": "connect backup export <id> <destinationPath>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/backup.html#export",
+      "examples": [
+        "connect backup export"
+      ],
+      "related": [
+        "database check",
+        "reset"
+      ]
+    },
+    {
       "name": "backup delete",
       "group": "backup",
       "description": "Consistent SQLite backup management: delete.",
@@ -3610,6 +3727,28 @@
       "docsPath": "cli/github.html#releases",
       "examples": [
         "connect github releases"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github workflows",
+      "group": "github",
+      "description": "GitHub repository management: workflows.",
+      "syntax": "connect github workflows",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#workflows",
+      "examples": [
+        "connect github workflows"
       ],
       "related": [
         "release check",

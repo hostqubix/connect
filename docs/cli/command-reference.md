@@ -2,7 +2,7 @@
 
 > Auto-generated from `src/cli/registry.ts`. Do not edit manually; run `connect docs generate --commands`.
 
-Total registered commands: **188**
+Total registered commands: **193**
 
 | Command | Group | Permissions | JSON | Description |
 |---|---|---|---|---|
@@ -15,9 +15,12 @@ Total registered commands: **188**
 | `connect open` | lifecycle | user | No | Open the local Connect web dashboard URL in the default browser. |
 | `connect info` | lifecycle | user | Yes | Display installed version, paths, platform capabilities, and ports. |
 | `connect logs` | lifecycle | user | No | Inspect structured Connect component logs. |
-| `connect config` | configuration | user | Yes | Display resolved Connect paths, ports, and release/update configuration. |
-| `connect reset` | lifecycle | user | No | Reset local Connect data and return to first-time setup (requires explicit confirmation). |
-| `connect uninstall` | lifecycle | user | No | Stop services, remove service registration, and clean runtime files. Preserves data by default. |
+| `connect menu` | lifecycle | user | No | Open the interactive Connect terminal management console. |
+| `connect manage` | lifecycle | user | No | Alias for `connect menu` interactive terminal management console. |
+| `connect repair` | lifecycle | user | Yes | Safely repair directories, database migrations, integrity, and installed service paths. |
+| `connect config` | configuration | user | Yes | Inspect, validate, or update Connect paths, ports, and update configuration. |
+| `connect reset` | lifecycle | user | Yes | Reset local Connect state (requires confirmation; never deletes project source code). |
+| `connect uninstall` | lifecycle | user | Yes | Stop services, remove service registration, and remove the global npm package. Preserves user data by default. |
 | `connect completion` | lifecycle | user | No | Generate shell completion scripts (bash, zsh, fish, powershell). |
 | `connect help` | lifecycle | user | No | Show help for Connect or a specific command. |
 | `connect runtime run` | lifecycle | user | No | Internal unified process supervisor managing Web, Worker, and Gateway. |
@@ -148,6 +151,7 @@ Total registered commands: **188**
 | `connect backup list` | backup | user | Yes | Consistent SQLite backup management: list. |
 | `connect backup verify` | backup | user | Yes | Consistent SQLite backup management: verify. |
 | `connect backup restore` | backup | user | Yes | Consistent SQLite backup management: restore. |
+| `connect backup export` | backup | user | Yes | Consistent SQLite backup management: export. |
 | `connect backup delete` | backup | user | Yes | Consistent SQLite backup management: delete. |
 | `connect diagnostics network` | diagnostics | user | Yes | Network and system diagnostics: network. |
 | `connect diagnostics dns` | diagnostics | user | Yes | Network and system diagnostics: dns. |
@@ -164,6 +168,7 @@ Total registered commands: **188**
 | `connect github branches` | github | maintainer | Yes | GitHub repository management: branches. |
 | `connect github tags` | github | maintainer | Yes | GitHub repository management: tags. |
 | `connect github releases` | github | maintainer | Yes | GitHub repository management: releases. |
+| `connect github workflows` | github | maintainer | Yes | GitHub repository management: workflows. |
 | `connect github doctor` | github | maintainer | Yes | GitHub repository management: doctor. |
 | `connect release` | release | maintainer | Yes | Run automated decimal-rollover release workflow (use --dry-run to preview). |
 | `connect release check` | release | maintainer | Yes | Release management: check. |

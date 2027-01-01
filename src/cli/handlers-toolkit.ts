@@ -606,6 +606,27 @@ export async function handleToolkitCommand(
       printOutput(res, `Restored from ${res.restoredFrom}\nRecovery backup: ${res.recoveryBackupPath}`, flags);
       return true;
     }
+    if (sub === 'export') {
+      const id = rest[0];
+      const dest = rest[1];
+      if (!id || !dest) {
+        process.stderr.write('Usage: connect backup export <id> <destinationPath>\n');
+        process.exitCode = 2;
+        return true;
+      }
+      const rows = db.select().from(backups).all();
+      const found = rows.find((b) => b.id === id || b.name === id || path.basename(b.filePath) === id);
+      if (!found || !fs.existsSync(found.filePath)) {
+        process.stderr.write(`Backup "${id}" not found.\n`);
+        process.exitCode = 1;
+        return true;
+      }
+      const resolvedDest = path.resolve(dest);
+      fs.mkdirSync(path.dirname(resolvedDest), { recursive: true });
+      fs.copyFileSync(found.filePath, resolvedDest);
+      printOutput({ id: found.id, source: found.filePath, destination: resolvedDest }, `Exported backup ${found.id} to ${resolvedDest}`, flags);
+      return true;
+    }
     if (sub === 'delete') {
       const id = rest[0];
       if (!id) {
