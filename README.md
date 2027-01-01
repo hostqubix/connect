@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/hostqubix/connect"><img src="https://img.shields.io/badge/source-hostqubix%2Fconnect-1d6ee0" alt="Repository" /></a>
   <img src="https://img.shields.io/badge/version-1.4.0-18b0d4" alt="Version 1.4.0" />
-  <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-339933" alt="Node.js >=20" />
+  <img src="https://img.shields.io/badge/node-%3E%3D24.0.0-339933" alt="Node.js >=24" />
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555" alt="Platforms" />
 </p>
 
@@ -55,7 +55,7 @@ HostQubix Connect is a **local-first, single-user developer control center** tha
 | **Linux** | x64 / ARM64 | `systemd --user` | `systemd` system unit |
 | **Windows** | x64 / ARM64 | Task Scheduler (`HostQubixConnect`) | Windows Service (WinSW) |
 
-- **Node.js:** `>= 20.0.0` (LTS recommended)
+- **Node.js:** `>= 24.0.0` (LTS recommended)
 - **External tools (optional):** `cloudflared` (tunnels), `docker` (containers), `openssl` (local certs), `gh` (GitHub maintainer ops)
 
 ## Installation

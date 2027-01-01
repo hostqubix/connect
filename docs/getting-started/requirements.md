@@ -2,7 +2,7 @@
 
 | Requirement | Minimum | Recommended |
 |---|---|---|
-| Node.js | `>= 20.0.0` | Current LTS (20/22/24+) |
+| Node.js | `>= 24.0.0` | Node.js 24 LTS or newer |
 | npm | `>= 9` | `>= 10` |
 | Disk Space | 300 MB | 1 GB+ (for backups & logs) |
 | RAM | 512 MB free | 2 GB+ |

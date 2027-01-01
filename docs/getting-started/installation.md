@@ -9,7 +9,7 @@ Install HostQubix Connect globally via npm (once published) or run from the sour
 <PlatformTabs>
   <template #windows>
 
-1. Install **Node.js 20 LTS or newer** from [nodejs.org](https://nodejs.org/) or `winget install OpenJS.NodeJS.LTS`.
+1. Install **Node.js 24 LTS or newer** from [nodejs.org](https://nodejs.org/) or `winget install OpenJS.NodeJS.LTS`.
 2. Open PowerShell or Windows Terminal and run:
    ```powershell
    npm install -g @hostqubix/connect
@@ -24,7 +24,7 @@ Install HostQubix Connect globally via npm (once published) or run from the sour
   </template>
   <template #macos>
 
-1. Install **Node.js 20 LTS or newer** via Homebrew (`brew install node`) or [nodejs.org](https://nodejs.org/).
+1. Install **Node.js 24 LTS or newer** via Homebrew (`brew install node`) or [nodejs.org](https://nodejs.org/).
 2. Install Connect globally:
    ```bash
    npm install -g @hostqubix/connect
@@ -39,7 +39,7 @@ Install HostQubix Connect globally via npm (once published) or run from the sour
   </template>
   <template #linux>
 
-1. Install **Node.js 20 LTS or newer** using your distribution package manager, nvm, or [nodejs.org](https://nodejs.org/).
+1. Install **Node.js 24 LTS or newer** using your distribution package manager, nvm, or [nodejs.org](https://nodejs.org/).
 2. Install Connect globally:
    ```bash
    npm install -g @hostqubix/connect

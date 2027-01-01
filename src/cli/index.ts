@@ -376,7 +376,7 @@ async function main() {
     const svcChecks = runServiceDoctor('user');
     const results = await runDiagnosticSuite();
     const checks = [
-      { check: 'node', status: Number(process.versions.node.split('.')[0]) >= 20 ? 'PASS' : 'ERROR', message: `Node.js ${process.version} (${caps.osName}/${caps.arch})` },
+      { check: 'node', status: Number(process.versions.node.split('.')[0]) >= 24 ? 'PASS' : 'ERROR', message: `Node.js ${process.version} (${caps.osName}/${caps.arch})` },
       { check: 'data-dir', status: fs.existsSync(paths.root) ? 'PASS' : 'WARNING', message: paths.root },
       { check: 'master-key', status: key.initialized ? 'PASS' : 'WARNING', message: key.initialized ? `${key.keyId} (${key.source})` : 'Not initialized yet (run `connect init`)' },
       ...svcChecks,
