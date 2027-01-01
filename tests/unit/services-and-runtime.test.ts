@@ -77,7 +77,7 @@ describe('Native Service Config Generators & Runtime Supervisor', () => {
       cliEntrypoint: '/opt/connect/dist/cli/index.js',
     });
     expect(script).toContain('@hostqubix/connect@1.4.1');
-    expect(script).toContain('/tmp/connect-data/updates/state.json');
+    expect(script).toContain(JSON.stringify(path.join('/tmp/connect-data', 'updates', 'state.json')));
     expect(script).toContain('INSTALLING');
     expect(script).toContain('COMPLETED');
   });
