@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.3 (2027-01-01)
+
+### Fixed
+- fix: webpack prod build, installed-root migrations, CLI design system, readiness checks, and safe uninstall (0574377)
+
 ## 1.4.2 (2027-01-01)
 
 ### Fixed
