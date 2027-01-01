@@ -1,10 +1,15 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, like, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { hasPermission } from '@/server/auth/service';
 import { jsonError, jsonOk, requireAuth } from '@/server/auth/http';
 import { ensureDatabaseReady } from '@/server/database/migrate';
-import { requestReplays, trafficPayloads, trafficRequests } from '@/server/database/schema';
+import {
+  cloudflareTunnels,
+  requestReplays,
+  trafficPayloads,
+  trafficRequests,
+} from '@/server/database/schema';
 import { logAudit } from '@/server/logging/logger';
 import { redactBodyByContentType, redactHeaders } from '@/server/security/redaction';
 import { escapeSqlLikePattern, validateOutboundUrl } from '@/server/security/validation';
@@ -71,21 +76,41 @@ export async function GET(req: Request) {
   const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') || 30)));
   const method = url.searchParams.get('method');
   const hostname = url.searchParams.get('hostname');
+  const tunnelId = url.searchParams.get('tunnelId');
   const pathSearch = url.searchParams.get('q');
   const statusFilter = url.searchParams.get('status');
 
   const conditions = [];
   if (method && method !== 'all') conditions.push(eq(trafficRequests.method, method.toUpperCase()));
   if (hostname) conditions.push(eq(trafficRequests.hostname, hostname));
+  if (tunnelId && tunnelId !== 'all') {
+    if (tunnelId === 'unmatched') {
+      conditions.push(isNull(trafficRequests.tunnelId));
+    } else {
+      conditions.push(eq(trafficRequests.tunnelId, tunnelId));
+    }
+  }
   if (pathSearch) conditions.push(like(trafficRequests.path, `%${escapeSqlLikePattern(pathSearch)}%`));
   if (statusFilter === 'errors') conditions.push(sql`${trafficRequests.responseStatus} >= 400`);
   if (statusFilter === 'slow') conditions.push(sql`${trafficRequests.totalDurationMs} >= 500`);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const tunnelList = db
+    .select({
+      id: cloudflareTunnels.id,
+      name: cloudflareTunnels.name,
+      status: cloudflareTunnels.status,
+    })
+    .from(cloudflareTunnels)
+    .orderBy(cloudflareTunnels.name)
+    .all();
+  const tunnelNameMap = new Map(tunnelList.map((t) => [t.id, t.name]));
+
   const rows = db
     .select({
       id: trafficRequests.id,
       requestId: trafficRequests.requestId,
+      tunnelId: trafficRequests.tunnelId,
       method: trafficRequests.method,
       hostname: trafficRequests.hostname,
       path: trafficRequests.path,
@@ -104,7 +129,11 @@ export async function GET(req: Request) {
     .orderBy(desc(trafficRequests.createdAt))
     .limit(pageSize)
     .offset((page - 1) * pageSize)
-    .all();
+    .all()
+    .map((r) => ({
+      ...r,
+      tunnelName: r.tunnelId ? tunnelNameMap.get(r.tunnelId) ?? null : null,
+    }));
 
   const totalRow = db
     .select({ cnt: sql<number>`count(*)` })
@@ -123,12 +152,14 @@ export async function GET(req: Request) {
       avgDurationMs: sql<number | null>`avg(${trafficRequests.totalDurationMs})`,
     })
     .from(trafficRequests)
+    .where(whereClause)
     .get();
 
   const replays = db.select().from(requestReplays).orderBy(desc(requestReplays.createdAt)).limit(20).all();
 
   return jsonOk({
     requests: rows,
+    tunnels: tunnelList,
     pagination: { page, pageSize, total: Number(totalRow?.cnt ?? 0) },
     analytics: {
       total: Number(analytics?.total ?? 0),

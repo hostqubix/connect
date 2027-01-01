@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import { getSessionFromRequest, requireAuth } from '@/server/auth/http';
 import { hasPermission } from '@/server/auth/service';
 import { ensureDatabaseReady } from '@/server/database/migrate';
@@ -11,6 +11,7 @@ export async function GET(req: Request) {
   const auth = requireAuth(req, { permission: 'traffic.metadata.view', checkCsrf: false });
   if (!auth.ok) return auth.response;
 
+  const tunnelIdParam = new URL(req.url).searchParams.get('tunnelId');
   const encoder = new TextEncoder();
   let lastSeenCreatedAt = new Date(Date.now() - 5000).toISOString();
   let lastSeenId = '';
@@ -64,9 +65,17 @@ export async function GET(req: Request) {
               )
             : gt(trafficRequests.createdAt, lastSeenCreatedAt);
 
+          const tunnelFilter =
+            tunnelIdParam && tunnelIdParam !== 'all'
+              ? tunnelIdParam === 'unmatched'
+                ? isNull(trafficRequests.tunnelId)
+                : eq(trafficRequests.tunnelId, tunnelIdParam)
+              : undefined;
+
           const rows = db
             .select({
               id: trafficRequests.id,
+              tunnelId: trafficRequests.tunnelId,
               method: trafficRequests.method,
               hostname: trafficRequests.hostname,
               path: trafficRequests.path,
@@ -78,7 +87,7 @@ export async function GET(req: Request) {
               createdAt: trafficRequests.createdAt,
             })
             .from(trafficRequests)
-            .where(cursorFilter)
+            .where(tunnelFilter ? and(cursorFilter, tunnelFilter) : cursorFilter)
             .orderBy(asc(trafficRequests.createdAt), asc(trafficRequests.id))
             .limit(50)
             .all();

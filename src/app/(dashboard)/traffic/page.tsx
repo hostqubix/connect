@@ -12,9 +12,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+interface TunnelOption {
+  id: string;
+  name: string;
+  status: string;
+}
 
 interface TrafficRow {
   id: string;
+  tunnelId?: string | null;
+  tunnelName?: string | null;
   method: string;
   hostname: string;
   path: string;
@@ -53,14 +62,19 @@ interface TrafficDetail {
 
 export default function TrafficInspectorPage() {
   const [search, setSearch] = useState('');
+  const [tunnelFilter, setTunnelFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [liveRows, setLiveRows] = useState<TrafficRow[]>([]);
 
   const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['traffic-list', search],
-    queryFn: () =>
-      apiFetch<{
+    queryKey: ['traffic-list', search, tunnelFilter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (search) params.set('q', search);
+      if (tunnelFilter !== 'all') params.set('tunnelId', tunnelFilter);
+      return apiFetch<{
         requests: TrafficRow[];
+        tunnels: TunnelOption[];
         analytics: {
           total: number;
           success: number;
@@ -70,7 +84,8 @@ export default function TrafficInspectorPage() {
           bytesOut: number;
           avgDurationMs: number | null;
         };
-      }>(`/api/traffic?q=${encodeURIComponent(search)}`),
+      }>(`/api/traffic?${params.toString()}`);
+    },
     refetchInterval: 5000,
   });
 
@@ -80,8 +95,14 @@ export default function TrafficInspectorPage() {
     enabled: Boolean(selectedId),
   });
 
+  const handleTunnelFilterChange = (value: string) => {
+    setTunnelFilter(value);
+    setLiveRows([]);
+  };
+
   useEffect(() => {
-    const es = new EventSource('/api/traffic/stream');
+    const qs = tunnelFilter !== 'all' ? `?tunnelId=${encodeURIComponent(tunnelFilter)}` : '';
+    const es = new EventSource(`/api/traffic/stream${qs}`);
     es.addEventListener('requests', (ev) => {
       try {
         const items = JSON.parse((ev as MessageEvent).data) as TrafficRow[];
@@ -91,7 +112,7 @@ export default function TrafficInspectorPage() {
       }
     });
     return () => es.close();
-  }, []);
+  }, [tunnelFilter]);
 
   const replayMutation = useMutation({
     mutationFn: () => {
@@ -140,12 +161,29 @@ export default function TrafficInspectorPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">
-          <CardHeader className="pb-3">
+          <CardHeader className="pb-3 flex flex-col sm:flex-row gap-2 space-y-0">
             <Input
               placeholder="Filter by request path…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              className="flex-1"
             />
+            <div className="w-full sm:w-52 shrink-0">
+              <Select value={tunnelFilter} onValueChange={handleTunnelFilterChange}>
+                <SelectTrigger aria-label="Filter by tunnel">
+                  <SelectValue placeholder="All Tunnels" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Tunnels</SelectItem>
+                  <SelectItem value="unmatched">Direct / Unmatched</SelectItem>
+                  {(data?.tunnels || []).map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name} ({t.status})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </CardHeader>
           <CardContent className="p-0">
             <div className="overflow-x-auto max-h-[540px]">
@@ -178,6 +216,11 @@ export default function TrafficInspectorPage() {
                       <td className="px-3 py-2 truncate max-w-[260px]">
                         <span className="text-muted-foreground">{r.hostname}</span>
                         {r.path}
+                        {tunnelFilter === 'all' && r.tunnelName && (
+                          <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-primary">
+                            {r.tunnelName}
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2 font-sans">
                         <StatusBadge status={r.responseStatus ? String(r.responseStatus) : r.status} />
