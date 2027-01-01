@@ -1,0 +1,91 @@
+name: Documentation & GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'src/cli/**'
+      - 'src/config/constants.ts'
+      - 'src/app/api/**'
+      - 'CHANGELOG.md'
+      - 'connect.release.json'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'src/cli/**'
+      - 'src/config/constants.ts'
+      - 'src/app/api/**'
+      - 'CHANGELOG.md'
+      - 'connect.release.json'
+      - '.github/workflows/docs.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Validate Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build CLI bundle
+        run: npm run build:cli
+
+      - name: Generate documentation references
+        run: node dist/cli/index.js docs generate --all
+
+      - name: Validate documentation (links, images, secrets)
+        run: node dist/cli/index.js docs validate --strict
+
+      - name: Build static HTML documentation
+        env:
+          CONNECT_DOCS_BASE: /connect/
+        run: node dist/cli/index.js docs build --strict
+
+      - name: Verify no internal engineering reports leaked
+        run: test ! -e docs/.vitepress/dist/internal
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease))
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease))
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease))
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hostqubix.github.io/connect/sitemap.xml

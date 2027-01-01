@@ -1,0 +1,32 @@
+{
+  "platforms": [
+    {
+      "os": "Windows",
+      "arch": "x64 / ARM64",
+      "serviceUser": "Task Scheduler",
+      "serviceSystem": "Windows Service (WinSW)",
+      "status": "Supported (adapter implemented)"
+    },
+    {
+      "os": "macOS",
+      "arch": "Intel / Apple Silicon",
+      "serviceUser": "LaunchAgent",
+      "serviceSystem": "LaunchDaemon",
+      "status": "Supported (verified locally)"
+    },
+    {
+      "os": "Linux",
+      "arch": "x64 / ARM64",
+      "serviceUser": "systemd --user",
+      "serviceSystem": "systemd system",
+      "status": "Supported (adapter implemented)"
+    },
+    {
+      "os": "WSL",
+      "arch": "x64 / ARM64",
+      "serviceUser": "systemd (if enabled)",
+      "serviceSystem": "Manual background",
+      "status": "Supported with caveats"
+    }
+  ]
+}

@@ -8,6 +8,8 @@ const mode = process.argv[2] === 'start' ? 'start' : 'dev';
 const host = process.env.HOSTQUBIX_HOST || '127.0.0.1';
 const webPort = Number(process.env.HOSTQUBIX_WEB_PORT || 3080);
 const gatewayPort = Number(process.env.HOSTQUBIX_GATEWAY_PORT || 9080);
+const docsPort = Number(process.env.CONNECT_DOCS_PORT || 4173);
+const docsBase = process.env.CONNECT_DOCS_BASE || '/connect/';
 
 function resolveDataDir() {
   if (process.env.CONNECT_DATA_DIR) return path.resolve(process.env.CONNECT_DATA_DIR);
@@ -217,8 +219,42 @@ async function main() {
     spawnManaged('connect-web', nextBin, ['start', '-H', host, '-p', String(webPort)]);
   }
 
+  let docsUrl = null;
+  if (mode === 'dev') {
+    const vitepressBin = binPath('vitepress');
+    const docsConfigExists = fs.existsSync('docs/.vitepress/config.mts');
+    if (fs.existsSync(vitepressBin) && docsConfigExists) {
+      const normalizedBase = docsBase.startsWith('/') ? docsBase : `/${docsBase}`;
+      const baseWithSlash = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`;
+      docsUrl = `http://${host}:${docsPort}${baseWithSlash}`;
+      const docsInUse = await isPortOpen(docsPort);
+      if (!docsInUse) {
+        const docsChild = spawn(
+          vitepressBin,
+          ['dev', 'docs', '--host', host, '--port', String(docsPort)],
+          {
+            env: { ...sharedEnv, CONNECT_DOCS_BASE: baseWithSlash },
+            stdio: 'inherit',
+            shell: false,
+          },
+        );
+        docsChild.on('exit', (code) => {
+          if (code !== null && code !== 0) {
+            console.error(`[connect-docs] exited with code ${code}`);
+          }
+        });
+        children.push({ label: 'connect-docs', child: docsChild });
+      } else {
+        console.log(`[Connect] Reusing running connect-docs on ${host}:${docsPort}`);
+      }
+    }
+  }
+
   console.log(`\n[Connect] Dashboard: http://${host}:${webPort}`);
   console.log(`[Connect] Gateway:   http://${host}:${gatewayPort}`);
+  if (docsUrl) {
+    console.log(`[Connect] Docs:      ${docsUrl}`);
+  }
 
   const shutdown = () => {
     console.log('\n[Connect] Shutting down all managed processes…');

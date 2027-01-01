@@ -1,0 +1,373 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { discoverGitRepository, fetchRemoteTags } from '@/server/github/manager';
+import { getAppPaths, ensureAppDirectories } from '@/server/storage/paths';
+import {
+  calculateNextVersion,
+  reconcileVersions,
+  type BumpType,
+  type ReleaseChannel,
+} from './versioning';
+
+export const releaseConfigSchema = z.object({
+  repository: z.object({
+    owner: z.string().min(1),
+    name: z.string().min(1),
+    remote: z.string().min(1).default('origin'),
+    defaultBranch: z.string().min(1).default('main'),
+  }),
+  versioning: z.object({
+    strategy: z.literal('decimal-rollover').default('decimal-rollover'),
+    maxMinor: z.number().int().min(1).max(99).default(9),
+    maxPatch: z.number().int().min(1).max(99).default(9),
+    tagPrefix: z.string().default('v'),
+  }),
+  release: z.object({
+    defaultChannel: z.enum(['stable', 'alpha', 'beta', 'rc']).default('stable'),
+    requireCleanWorkingTree: z.boolean().default(true),
+    requirePassingTests: z.boolean().default(true),
+    requireProductionBuild: z.boolean().default(true),
+    requireDocumentationBuild: z.boolean().default(true),
+    requireDocumentationValidation: z.boolean().default(true),
+    requireConfirmation: z.boolean().default(true),
+  }),
+  github: z.object({
+    enabled: z.boolean().default(true),
+    createRelease: z.boolean().default(true),
+  }),
+  npm: z.object({
+    enabled: z.boolean().default(true),
+    packageName: z.string().min(1).default('@hostqubix/connect'),
+    publishThroughCI: z.boolean().default(true),
+  }),
+  documentation: z.object({
+    enabled: z.boolean().default(true),
+    engine: z.literal('vitepress').default('vitepress'),
+    sourceDirectory: z.string().default('docs'),
+    outputDirectory: z.string().default('docs/.vitepress/dist'),
+    base: z.string().default('/connect/'),
+    siteUrl: z.string().url().default('https://hostqubix.github.io/connect/'),
+    hosting: z.literal('github-pages').default('github-pages'),
+    deployThroughCI: z.boolean().default(true),
+    deployOnStableRelease: z.boolean().default(true),
+    generateCommandReference: z.boolean().default(true),
+    generateConfigurationReference: z.boolean().default(true),
+    generateApiReference: z.boolean().default(true),
+    validateScreenshots: z.boolean().default(true),
+    versionedDocumentation: z.boolean().default(true),
+    localSearch: z.boolean().default(true),
+  }),
+});
+
+export type ReleaseConfig = z.infer<typeof releaseConfigSchema>;
+
+export type ReleaseStateName =
+  | 'INITIALIZED'
+  | 'PREFLIGHT_COMPLETE'
+  | 'VERSION_CALCULATED'
+  | 'VERSION_UPDATED'
+  | 'DOCS_GENERATED'
+  | 'DOCS_VALIDATED'
+  | 'VALIDATION_COMPLETE'
+  | 'COMMITTED'
+  | 'TAGGED'
+  | 'PUSHED'
+  | 'GITHUB_RELEASE_CREATED'
+  | 'NPM_PUBLICATION_PENDING'
+  | 'NPM_PUBLISHED'
+  | 'DOCS_DEPLOYMENT_PENDING'
+  | 'DOCS_DEPLOYED'
+  | 'VERIFIED'
+  | 'COMPLETED'
+  | 'FAILED';
+
+export interface ReleaseState {
+  phase: ReleaseStateName;
+  previousVersion: string;
+  targetVersion: string;
+  tag: string;
+  channel: ReleaseChannel;
+  distTag: 'latest' | 'alpha' | 'beta' | 'rc';
+  destinations: {
+    github: 'pending' | 'success' | 'failed' | 'skipped';
+    npm: 'pending' | 'success' | 'failed' | 'skipped';
+    docs: 'pending' | 'success' | 'failed' | 'skipped';
+  };
+  startedAt: string;
+  updatedAt: string;
+  error: string | null;
+}
+
+export interface ReleasePlan {
+  currentVersion: string;
+  nextVersion: string;
+  channel: ReleaseChannel;
+  distTag: 'latest' | 'alpha' | 'beta' | 'rc';
+  tag: string;
+  commitMessage: string;
+  releaseTitle: string;
+  affectedFiles: string[];
+  changelogPreview: string;
+  destinations: {
+    github: string;
+    npm: string;
+    documentation: string;
+  };
+  qualityGates: Array<{ gate: string; status: 'PASS' | 'WARNING' | 'ERROR' | 'PENDING'; detail: string }>;
+  blockers: string[];
+}
+
+export function loadReleaseConfig(repoRoot: string = process.cwd()): ReleaseConfig {
+  const cfgPath = path.join(repoRoot, 'connect.release.json');
+  if (!fs.existsSync(cfgPath)) {
+    throw new Error(`Missing release configuration file: ${cfgPath}`);
+  }
+  const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  return releaseConfigSchema.parse(raw);
+}
+
+export function getReleaseStatePath(customDataDir?: string): string {
+  return path.join(getAppPaths(customDataDir).runtimeDir, 'release-state.json');
+}
+
+export function readReleaseState(customDataDir?: string): ReleaseState | null {
+  const p = getReleaseStatePath(customDataDir);
+  if (!fs.existsSync(p)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(p, 'utf8')) as ReleaseState;
+  } catch {
+    return null;
+  }
+}
+
+export function writeReleaseState(state: ReleaseState, customDataDir?: string): void {
+  const paths = ensureAppDirectories(customDataDir);
+  const p = path.join(paths.runtimeDir, 'release-state.json');
+  fs.writeFileSync(p, JSON.stringify(state, null, 2), { mode: 0o600 });
+}
+
+export function generateChangelogFromGit(repoRoot: string, version: string, sinceTag?: string | null): string {
+  const range = sinceTag ? `${sinceTag}..HEAD` : '-n 30';
+  const args = sinceTag ? ['log', range, '--pretty=format:%s (%h)'] : ['log', '-n', '30', '--pretty=format:%s (%h)'];
+  const res = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8', timeout: 8000 });
+  const lines = res.status === 0 && res.stdout ? res.stdout.trim().split(/\r?\n/).filter(Boolean) : [];
+
+  const buckets: Record<string, string[]> = {
+    Added: [],
+    Changed: [],
+    Fixed: [],
+    Performance: [],
+    Security: [],
+    Deprecated: [],
+    Removed: [],
+    'Breaking Changes': [],
+    Documentation: [],
+  };
+
+  for (const line of lines) {
+    const lower = line.toLowerCase();
+    if (lower.includes('breaking') || /^[a-z]+!:/.test(lower)) buckets['Breaking Changes']!.push(line);
+    else if (lower.startsWith('feat')) buckets.Added!.push(line);
+    else if (lower.startsWith('fix')) buckets.Fixed!.push(line);
+    else if (lower.startsWith('perf')) buckets.Performance!.push(line);
+    else if (lower.startsWith('sec')) buckets.Security!.push(line);
+    else if (lower.startsWith('docs')) buckets.Documentation!.push(line);
+    else if (lower.startsWith('deprecat')) buckets.Deprecated!.push(line);
+    else if (lower.startsWith('remove') || lower.startsWith('revert')) buckets.Removed!.push(line);
+    else buckets.Changed!.push(line);
+  }
+
+  const sections: string[] = [`## ${version} (${new Date().toISOString().slice(0, 10)})`];
+  for (const [category, items] of Object.entries(buckets)) {
+    if (items.length === 0) continue;
+    sections.push('', `### ${category}`);
+    for (const item of items) {
+      sections.push(`- ${item}`);
+    }
+  }
+  return sections.join('\n');
+}
+
+export function getCanonicalPackageVersion(repoRoot: string = process.cwd()): string {
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { version: string };
+  return pkg.version;
+}
+
+export function checkVersionConsistency(repoRoot: string = process.cwd()) {
+  const canonical = getCanonicalPackageVersion(repoRoot);
+  const sources: Array<{ source: string; version: string | null; note?: string }> = [
+    { source: 'package.json', version: canonical },
+  ];
+
+  const constPath = path.join(repoRoot, 'src', 'config', 'constants.ts');
+  if (fs.existsSync(constPath)) {
+    const m = fs.readFileSync(constPath, 'utf8').match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    sources.push({ source: 'src/config/constants.ts', version: m?.[1] ?? null });
+  }
+
+  const docsVerPath = path.join(repoRoot, 'docs', '.vitepress', 'generated', 'versions.json');
+  if (fs.existsSync(docsVerPath)) {
+    try {
+      const v = JSON.parse(fs.readFileSync(docsVerPath, 'utf8')) as { current?: string };
+      sources.push({ source: 'docs/.vitepress/generated/versions.json', version: v.current ?? null });
+    } catch {
+      sources.push({ source: 'docs/.vitepress/generated/versions.json', version: null, note: 'Unreadable JSON' });
+    }
+  }
+
+  const info = discoverGitRepository(repoRoot);
+  if (info.localTags.length > 0) {
+    sources.push({ source: 'latest-local-tag', version: info.localTags[0] ?? null });
+  }
+
+  return reconcileVersions(canonical, sources);
+}
+
+export function buildReleasePlan(options: {
+  repoRoot?: string;
+  channel?: ReleaseChannel;
+  bump?: BumpType;
+  explicitVersion?: string;
+} = {}): ReleasePlan {
+  const repoRoot = options.repoRoot || process.cwd();
+  const cfg = loadReleaseConfig(repoRoot);
+  const git = discoverGitRepository(repoRoot);
+  const currentVersion = getCanonicalPackageVersion(repoRoot);
+
+  const calc = calculateNextVersion({
+    currentVersion,
+    channel: options.channel ?? cfg.release.defaultChannel,
+    bump: options.bump,
+    explicitVersion: options.explicitVersion,
+    maxMinor: cfg.versioning.maxMinor,
+    maxPatch: cfg.versioning.maxPatch,
+  });
+
+  const remoteTags = git.isGitRepo ? fetchRemoteTags(repoRoot) : [];
+  const tagExists = git.localTags.includes(calc.tag) || remoteTags.includes(calc.tag);
+  const blockers: string[] = [];
+
+  if (!git.isGitRepo) blockers.push('Not inside a Git repository.');
+  if (cfg.release.requireCleanWorkingTree && !git.clean) {
+    blockers.push(`Working tree is dirty (${git.staged.length + git.unstaged.length + git.untracked.length} file(s)).`);
+  }
+  if (tagExists) blockers.push(`Git tag "${calc.tag}" already exists.`);
+  if (!fs.existsSync(path.join(repoRoot, 'LICENSE'))) {
+    blockers.push('No LICENSE file exists in the repository (required before public release).');
+  }
+
+  const qualityGates: ReleasePlan['qualityGates'] = [
+    {
+      gate: 'repository-identity',
+      status: git.isOfficialHostQubixConnect ? 'PASS' : 'WARNING',
+      detail: git.isOfficialHostQubixConnect
+        ? 'hostqubix/connect verified'
+        : `Detected ${git.owner ?? 'unknown'}/${git.repo ?? 'unknown'}`,
+    },
+    {
+      gate: 'working-tree',
+      status: git.clean ? 'PASS' : cfg.release.requireCleanWorkingTree ? 'ERROR' : 'WARNING',
+      detail: git.clean ? 'Clean' : 'Uncommitted changes detected',
+    },
+    {
+      gate: 'tag-uniqueness',
+      status: tagExists ? 'ERROR' : 'PASS',
+      detail: tagExists ? `Tag ${calc.tag} already exists` : `Tag ${calc.tag} is available`,
+    },
+    {
+      gate: 'documentation-config',
+      status: fs.existsSync(path.join(repoRoot, 'docs', '.vitepress', 'config.mts')) ? 'PASS' : 'ERROR',
+      detail: 'VitePress configuration check',
+    },
+    {
+      gate: 'github-cli',
+      status: git.ghCliInstalled ? (git.ghAuthenticated ? 'PASS' : 'WARNING') : 'WARNING',
+      detail: git.ghCliInstalled
+        ? git.ghAuthenticated
+          ? `Authenticated as ${git.ghUser}`
+          : 'gh installed but not authenticated'
+        : 'gh CLI not installed',
+    },
+    {
+      gate: 'license-file',
+      status: fs.existsSync(path.join(repoRoot, 'LICENSE')) ? 'PASS' : 'WARNING',
+      detail: fs.existsSync(path.join(repoRoot, 'LICENSE'))
+        ? 'LICENSE file present'
+        : 'No LICENSE file present; owner approval required',
+    },
+  ];
+
+  const latestTag = git.localTags[0] ?? null;
+  const changelogPreview = generateChangelogFromGit(repoRoot, calc.nextVersion, latestTag);
+
+  return {
+    currentVersion,
+    nextVersion: calc.nextVersion,
+    channel: calc.channel,
+    distTag: calc.distTag,
+    tag: calc.tag,
+    commitMessage: `chore(release): ${calc.tag}`,
+    releaseTitle: `HostQubix Connect ${calc.tag}`,
+    affectedFiles: [
+      'package.json',
+      'package-lock.json',
+      'src/config/constants.ts',
+      'CHANGELOG.md',
+      'docs/.vitepress/generated/versions.json',
+      'docs/releases/changelog/index.md',
+    ],
+    changelogPreview,
+    destinations: {
+      github: `https://github.com/${cfg.repository.owner}/${cfg.repository.name}/releases/tag/${calc.tag}`,
+      npm: `${cfg.npm.packageName}@${calc.nextVersion} (dist-tag: ${calc.distTag}, CI trusted publishing)`,
+      documentation: cfg.documentation.siteUrl,
+    },
+    qualityGates,
+    blockers,
+  };
+}
+
+export function runReleaseDoctor(repoRoot: string = process.cwd()): Array<{
+  check: string;
+  status: 'PASS' | 'WARNING' | 'ERROR' | 'SKIPPED';
+  message: string;
+}> {
+  const cfg = loadReleaseConfig(repoRoot);
+  const git = discoverGitRepository(repoRoot);
+  const consistency = checkVersionConsistency(repoRoot);
+  const state = readReleaseState();
+
+  return [
+    {
+      check: 'release-config',
+      status: 'PASS',
+      message: `Loaded connect.release.json (strategy: ${cfg.versioning.strategy}, maxMinor: ${cfg.versioning.maxMinor}, maxPatch: ${cfg.versioning.maxPatch})`,
+    },
+    {
+      check: 'version-consistency',
+      status: consistency.consistent ? 'PASS' : 'WARNING',
+      message: consistency.consistent
+        ? `All version sources match ${consistency.canonicalVersion}.`
+        : `Mismatches found: ${consistency.mismatches.map((m) => `${m.source}=${m.version}`).join(', ')}`,
+    },
+    {
+      check: 'working-tree',
+      status: git.clean ? 'PASS' : 'WARNING',
+      message: git.clean ? 'Clean working tree.' : 'Working tree has uncommitted changes.',
+    },
+    {
+      check: 'license-file',
+      status: fs.existsSync(path.join(repoRoot, 'LICENSE')) ? 'PASS' : 'WARNING',
+      message: fs.existsSync(path.join(repoRoot, 'LICENSE'))
+        ? 'LICENSE file present.'
+        : 'LICENSE file missing — owner approval required before public npm/GitHub release.',
+    },
+    {
+      check: 'previous-release-state',
+      status: state?.phase === 'FAILED' ? 'ERROR' : 'PASS',
+      message: state ? `Last release state: ${state.phase} (${state.targetVersion})` : 'No incomplete release state.',
+    },
+  ];
+}

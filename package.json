@@ -1,8 +1,49 @@
 {
-  "name": "connect",
+  "name": "@hostqubix/connect",
   "version": "1.4.0",
-  "private": true,
-  "description": "Connect — local-first development, Cloudflare Tunnel management, health monitoring, and HTTP traffic inspection application.",
+  "private": false,
+  "description": "HostQubix Connect — the all-in-one local development control center.",
+  "homepage": "https://hostqubix.github.io/connect/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hostqubix/connect.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hostqubix/connect/issues"
+  },
+  "keywords": [
+    "hostqubix",
+    "connect",
+    "local-development",
+    "cloudflare-tunnel",
+    "reverse-proxy",
+    "traffic-inspector",
+    "api-client",
+    "webhooks",
+    "monitoring",
+    "cli"
+  ],
+  "bin": {
+    "connect": "./dist/cli/index.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist/",
+    ".next/",
+    "!.next/cache/",
+    "!.next/dev/",
+    "!.next/diagnostics/",
+    "drizzle/",
+    "public/",
+    "resources/",
+    "connect.release.json",
+    "ecosystem.config.cjs",
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
   "engines": {
     "node": ">=20.0.0"
   },
@@ -15,6 +56,16 @@
     "build": "next build && node scripts/build-processes.mjs",
     "build:web": "next build",
     "build:processes": "node scripts/build-processes.mjs",
+    "build:cli": "node scripts/build-processes.mjs",
+    "cli": "node dist/cli/index.js",
+    "docs:generate": "node dist/cli/index.js docs generate --all",
+    "docs:validate": "node dist/cli/index.js docs validate",
+    "docs:build": "vitepress build docs",
+    "docs:dev": "vitepress dev docs --host 127.0.0.1 --port 4173",
+    "docs:preview": "vitepress preview docs --host 127.0.0.1 --port 4174",
+    "docs:screenshots": "node scripts/capture-screenshots.mjs",
+    "release:check": "node dist/cli/index.js release check",
+    "release:dry-run": "node dist/cli/index.js release --dry-run",
     "start": "node scripts/launcher.mjs start",
     "stop": "node dist/scripts/stop.js",
     "restart": "node dist/scripts/restart.js",
@@ -93,9 +144,12 @@
     "esbuild": "^0.27.0",
     "eslint": "^9.39.0",
     "eslint-config-next": "^16.1.0",
+    "mermaid": "^13.0.0",
     "tailwindcss": "^4.1.18",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.0"
+    "vitepress": "^1.6.4",
+    "vitest": "^4.0.0",
+    "vue": "^3.5.49"
   }
 }

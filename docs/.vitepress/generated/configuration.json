@@ -1,0 +1,77 @@
+{
+  "version": "1.4.0",
+  "ports": {
+    "web": 3080,
+    "gateway": 9080,
+    "host": "127.0.0.1"
+  },
+  "retentionDays": {
+    "cloudflare_api_logs": 30,
+    "api_request_attempts": 30,
+    "traffic_metadata": 30,
+    "traffic_request_payloads": 7,
+    "traffic_response_payloads": 7,
+    "health_check_results": 30,
+    "health_check_payloads": 7,
+    "health_incidents": 365,
+    "traffic_aggregates": 365,
+    "synchronization_logs": 30,
+    "application_logs": 30,
+    "connector_logs": 14,
+    "process_logs": 14,
+    "installation_logs": 90,
+    "authentication_logs": 90,
+    "security_logs": 180,
+    "audit_logs": 365
+  },
+  "environmentVariables": [
+    {
+      "name": "CONNECT_HOME",
+      "type": "string",
+      "default": "OS AppData",
+      "description": "Root directory for all Connect local data"
+    },
+    {
+      "name": "CONNECT_DATA_DIR",
+      "type": "string",
+      "default": "OS AppData",
+      "description": "Alias for CONNECT_HOME"
+    },
+    {
+      "name": "HOSTQUBIX_HOST",
+      "type": "string",
+      "default": "127.0.0.1",
+      "description": "Bind host for web & gateway"
+    },
+    {
+      "name": "HOSTQUBIX_WEB_PORT",
+      "type": "number",
+      "default": "3080",
+      "description": "Web dashboard port"
+    },
+    {
+      "name": "HOSTQUBIX_GATEWAY_PORT",
+      "type": "number",
+      "default": "9080",
+      "description": "Reverse proxy gateway port"
+    },
+    {
+      "name": "HOSTQUBIX_ENCRYPTION_KEY",
+      "type": "string",
+      "default": "Auto-generated",
+      "description": "Optional 32-byte hex/base64 master encryption key"
+    },
+    {
+      "name": "HOSTQUBIX_DISABLE_KEYCHAIN",
+      "type": "boolean",
+      "default": "false",
+      "description": "Force 0600 key-file storage instead of OS keychain"
+    },
+    {
+      "name": "CONNECT_DOCS_BASE",
+      "type": "string",
+      "default": "/connect/",
+      "description": "Override VitePress base path"
+    }
+  ]
+}

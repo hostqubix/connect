@@ -243,3 +243,76 @@ export function verifyBackupChecksum(backupId: string): {
   }
   return { ok, expected: b.checksumSha256, actual, exists: true };
 }
+
+export function optimizeDatabase(): { ok: boolean; integrity: string; vacuumed: boolean } {
+  const { sqlite } = ensureDatabaseReady();
+  checkpointWal('TRUNCATE', sqlite);
+  sqlite.exec('PRAGMA optimize;');
+  sqlite.exec('VACUUM;');
+  const integrity = checkDatabaseIntegrity(sqlite);
+  return { ok: integrity.ok, integrity: integrity.result, vacuumed: true };
+}
+
+export async function restoreConsistentBackup(backupIdOrPath: string): Promise<{
+  ok: boolean;
+  restoredFrom: string;
+  recoveryBackupPath: string;
+}> {
+  const { db, sqlite } = ensureDatabaseReady();
+  const paths = ensureAppDirectories();
+
+  let sourcePath = backupIdOrPath;
+  const byId = db.select().from(backups).where(eq(backups.id, backupIdOrPath)).get();
+  if (byId) {
+    sourcePath = byId.filePath;
+    const verify = verifyBackupChecksum(byId.id);
+    if (!verify.ok) {
+      throw new Error('Backup checksum verification failed; refusing to restore.');
+    }
+  } else {
+    sourcePath = resolveSafeChildPath(paths.backupsDir, backupIdOrPath);
+  }
+
+  if (!fs.existsSync(sourcePath)) {
+    throw new Error(`Backup file not found: ${sourcePath}`);
+  }
+
+  // Validate SQLite integrity of backup before modifying active database
+  const testDb = new Database(sourcePath, { readonly: true });
+  try {
+    const check = testDb.pragma('integrity_check', { simple: true });
+    if (check !== 'ok') {
+      throw new Error(`Backup SQLite integrity check failed: ${String(check)}`);
+    }
+  } finally {
+    testDb.close();
+  }
+
+  // Create safety recovery backup before destructive restore
+  const recovery = await createConsistentBackup({
+    name: `pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`,
+    notes: `Automatic recovery backup before restoring ${sourcePath}`,
+  });
+
+  // Restore via SQLite backup API from source backup into live database file
+  const srcDb = new Database(sourcePath, { readonly: true });
+  try {
+    await srcDb.backup(paths.databaseFile);
+  } finally {
+    srcDb.close();
+  }
+
+  checkpointWal('PASSIVE', sqlite);
+  return { ok: true, restoredFrom: sourcePath, recoveryBackupPath: recovery.filePath };
+}
+
+export function deleteBackupRecord(backupId: string): boolean {
+  const { db } = ensureDatabaseReady();
+  const b = db.select().from(backups).where(eq(backups.id, backupId)).get();
+  if (!b) return false;
+  if (fs.existsSync(b.filePath)) {
+    fs.rmSync(b.filePath, { force: true });
+  }
+  db.delete(backups).where(eq(backups.id, backupId)).run();
+  return true;
+}

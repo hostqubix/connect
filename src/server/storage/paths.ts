@@ -4,10 +4,12 @@ import path from 'node:path';
 
 export interface AppPaths {
   root: string;
+  configDir: string;
   databaseDir: string;
   databaseFile: string;
   binDir: string;
   credentialsDir: string;
+  secretsDir: string;
   connectorsDir: string;
   configurationsDir: string;
   projectsDir: string;
@@ -18,12 +20,23 @@ export interface AppPaths {
   updatesDir: string;
   spoolDir: string;
   runtimeDir: string;
+  cacheDir: string;
+  certificatesDir: string;
+  exportsDir: string;
+  documentationDir: string;
   pm2Home: string;
   keyFile: string;
   lockFile: string;
 }
 
-const SENSITIVE_DIRS = new Set(['credentialsDir', 'connectorsDir', 'backupsDir', 'payloadsDir']);
+const SENSITIVE_DIRS = new Set([
+  'credentialsDir',
+  'secretsDir',
+  'connectorsDir',
+  'certificatesDir',
+  'backupsDir',
+  'payloadsDir',
+]);
 
 export function resolveLegacyDataDir(platform: NodeJS.Platform = process.platform): string {
   switch (platform) {
@@ -41,6 +54,9 @@ export function resolveLegacyDataDir(platform: NodeJS.Platform = process.platfor
 }
 
 export function resolveDefaultDataDir(platform: NodeJS.Platform = process.platform): string {
+  if (process.env.CONNECT_HOME && process.env.CONNECT_HOME.trim().length > 0) {
+    return path.resolve(process.env.CONNECT_HOME.trim());
+  }
   if (process.env.CONNECT_DATA_DIR && process.env.CONNECT_DATA_DIR.trim().length > 0) {
     return path.resolve(process.env.CONNECT_DATA_DIR.trim());
   }
@@ -86,10 +102,12 @@ export function getAppPaths(customRoot?: string): AppPaths {
 
   return {
     root,
+    configDir: path.join(root, 'config'),
     databaseDir: path.dirname(databaseFile),
     databaseFile,
     binDir: path.join(root, 'bin'),
     credentialsDir,
+    secretsDir: path.join(root, 'secrets'),
     connectorsDir: path.join(root, 'connectors'),
     configurationsDir: path.join(root, 'configurations'),
     projectsDir: path.join(root, 'projects'),
@@ -100,6 +118,10 @@ export function getAppPaths(customRoot?: string): AppPaths {
     updatesDir: path.join(root, 'updates'),
     spoolDir: path.join(root, 'spool'),
     runtimeDir,
+    cacheDir: path.join(root, 'cache'),
+    certificatesDir: path.join(root, 'certificates'),
+    exportsDir: path.join(root, 'exports'),
+    documentationDir: path.join(root, 'documentation'),
     pm2Home: path.join(runtimeDir, 'pm2'),
     keyFile: path.join(credentialsDir, 'master.key'),
     lockFile: path.join(runtimeDir, 'app.lock'),
@@ -110,9 +132,11 @@ export function ensureAppDirectories(customRoot?: string): AppPaths {
   const paths = getAppPaths(customRoot);
   const dirs: Array<[keyof AppPaths, string]> = [
     ['root', paths.root],
+    ['configDir', paths.configDir],
     ['databaseDir', paths.databaseDir],
     ['binDir', paths.binDir],
     ['credentialsDir', paths.credentialsDir],
+    ['secretsDir', paths.secretsDir],
     ['connectorsDir', paths.connectorsDir],
     ['configurationsDir', paths.configurationsDir],
     ['projectsDir', paths.projectsDir],
@@ -123,6 +147,10 @@ export function ensureAppDirectories(customRoot?: string): AppPaths {
     ['updatesDir', paths.updatesDir],
     ['spoolDir', paths.spoolDir],
     ['runtimeDir', paths.runtimeDir],
+    ['cacheDir', paths.cacheDir],
+    ['certificatesDir', paths.certificatesDir],
+    ['exportsDir', paths.exportsDir],
+    ['documentationDir', paths.documentationDir],
     ['pm2Home', paths.pm2Home],
   ];
 

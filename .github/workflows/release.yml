@@ -1,0 +1,48 @@
+name: Release Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-release:
+    name: Release Readiness Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Typecheck & Lint
+        run: |
+          npm run typecheck
+          npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build application & CLI
+        run: npm run build
+
+      - name: Validate & build documentation
+        run: |
+          node dist/cli/index.js docs validate --strict
+          node dist/cli/index.js docs build --strict
+
+      - name: Release check & dry-run
+        run: |
+          node dist/cli/index.js release check
+          node dist/cli/index.js release --dry-run
+
+      - name: Validate npm tarball
+        run: npm pack --dry-run

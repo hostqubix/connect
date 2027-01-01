@@ -1,0 +1,16 @@
+<service>
+  <id>HostQubixConnect</id>
+  <name>HostQubix Connect</name>
+  <description>HostQubix Connect local development control center runtime supervisor.</description>
+  <executable>{{NODE_EXECUTABLE}}</executable>
+  <arguments>"{{CLI_ENTRYPOINT}}" runtime run</arguments>
+  <workingdirectory>{{WORKING_DIRECTORY}}</workingdirectory>
+  <env name="NODE_ENV" value="production" />
+  <env name="CONNECT_HOME" value="{{DATA_DIR}}" />
+  <startmode>AutomaticDelayedStart</startmode>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="none" />
+  <logpath>{{LOG_DIR}}</logpath>
+  <stoptimeout>20 sec</stoptimeout>
+</service>

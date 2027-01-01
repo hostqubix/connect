@@ -14,7 +14,6 @@ concurrency:
 
 env:
   NODE_VERSION: 22
-  PNPM_VERSION: 12
   HOSTQUBIX_DISABLE_KEYCHAIN: 'true'
 
 jobs:
@@ -24,23 +23,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
+          cache: npm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: npm run typecheck
 
       - name: Lint
-        run: pnpm lint
+        run: npm run lint
 
   test-and-build:
     name: Test & Build (${{ matrix.os }})
@@ -53,30 +48,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
+          cache: npm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Unit tests
-        run: pnpm test:unit
+        run: npm run test:unit
 
       - name: Integration tests
-        run: pnpm test:integration
+        run: npm run test:integration
 
       - name: Security tests
-        run: pnpm test:security
+        run: npm run test:security
 
       - name: Test coverage report
         if: matrix.os == 'ubuntu-latest'
-        run: pnpm test:coverage
+        run: npm run test:coverage
 
       - name: Upload coverage summary
         if: matrix.os == 'ubuntu-latest'
@@ -87,8 +78,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Production build (Next.js + process bundles)
-        run: pnpm build
+      - name: Production build (Next.js + process/CLI bundles)
+        run: npm run build
+
+      - name: Validate documentation & package contents
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node dist/cli/index.js docs validate --strict
+          node dist/cli/index.js docs build --strict
+          npm pack --dry-run
 
   e2e:
     name: Playwright E2E
@@ -97,23 +95,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
+          cache: npm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Build application
-        run: pnpm build
+        run: npm run build
 
       - name: Start web server and run E2E tests
         env:
@@ -121,7 +115,7 @@ jobs:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3080
         run: |
           mkdir -p "$CONNECT_DATA_DIR"
-          pnpm start:web > "$RUNNER_TEMP/connect-web.log" 2>&1 &
+          npm run start:web > "$RUNNER_TEMP/connect-web.log" 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true' EXIT
 
@@ -140,7 +134,7 @@ jobs:
             })();
           '
 
-          pnpm test:e2e
+          npm run test:e2e -- tests/e2e/app.spec.ts
 
       - name: Print server log on failure
         if: failure()

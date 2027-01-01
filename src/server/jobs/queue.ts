@@ -265,3 +265,98 @@ export function cancelJob(jobId: string): boolean {
     .run(now, now, jobId);
   return res.changes > 0;
 }
+
+export function isQueuePaused(): boolean {
+  const { sqlite } = ensureDatabaseReady();
+  try {
+    const row = sqlite
+      .prepare("SELECT value_json FROM application_runtime_state WHERE key = 'queue_paused'")
+      .get() as { value_json: string } | undefined;
+    if (!row) return false;
+    const parsed = JSON.parse(row.value_json) as { paused?: boolean };
+    return Boolean(parsed.paused);
+  } catch {
+    return false;
+  }
+}
+
+export function setQueuePaused(paused: boolean): void {
+  const { sqlite } = ensureDatabaseReady();
+  const now = new Date().toISOString();
+  sqlite
+    .prepare(
+      `INSERT INTO application_runtime_state (key, value_json, updated_at)
+       VALUES ('queue_paused', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+    )
+    .run(JSON.stringify({ paused, updatedAt: now }), now);
+}
+
+export function getQueueStats(): {
+  paused: boolean;
+  counts: Record<string, number>;
+  total: number;
+} {
+  const { sqlite } = ensureDatabaseReady();
+  const rows = sqlite
+    .prepare('SELECT status, COUNT(*) as cnt FROM background_jobs GROUP BY status')
+    .all() as Array<{ status: string; cnt: number }>;
+  const counts: Record<string, number> = {
+    pending: 0,
+    running: 0,
+    completed: 0,
+    failed: 0,
+    cancelled: 0,
+    dead_letter: 0,
+  };
+  let total = 0;
+  for (const r of rows) {
+    counts[r.status] = Number(r.cnt);
+    total += Number(r.cnt);
+  }
+  return {
+    paused: isQueuePaused(),
+    counts,
+    total,
+  };
+}
+
+export function listJobs(options: { status?: string; limit?: number } = {}) {
+  const { sqlite } = ensureDatabaseReady();
+  const limit = Math.min(200, Math.max(1, options.limit ?? 50));
+  if (options.status) {
+    return sqlite
+      .prepare('SELECT * FROM background_jobs WHERE status = ? ORDER BY created_at DESC LIMIT ?')
+      .all(options.status, limit) as Array<Record<string, unknown>>;
+  }
+  return sqlite
+    .prepare('SELECT * FROM background_jobs ORDER BY created_at DESC LIMIT ?')
+    .all(limit) as Array<Record<string, unknown>>;
+}
+
+export function retryJob(jobId: string): boolean {
+  const { sqlite } = ensureDatabaseReady();
+  const now = new Date().toISOString();
+  const res = sqlite
+    .prepare(
+      `UPDATE background_jobs
+       SET status = 'pending', attempts = 0, error_message = NULL, locked_by = NULL,
+           lease_expires_at = NULL, run_after = ?, completed_at = NULL, updated_at = ?
+       WHERE id = ? AND status IN ('failed', 'cancelled', 'dead_letter')`,
+    )
+    .run(now, now, jobId);
+  return res.changes > 0;
+}
+
+export function purgeJobs(statuses: string[] = ['completed', 'cancelled']): number {
+  const { sqlite } = ensureDatabaseReady();
+  const allowed = statuses.filter((s) =>
+    ['completed', 'cancelled', 'failed', 'dead_letter'].includes(s),
+  );
+  if (allowed.length === 0) return 0;
+  const placeholders = allowed.map(() => '?').join(', ');
+  const res = sqlite
+    .prepare(`DELETE FROM background_jobs WHERE status IN (${placeholders})`)
+    .run(...allowed);
+  return res.changes;
+}

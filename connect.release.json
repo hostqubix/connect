@@ -1,0 +1,49 @@
+{
+  "repository": {
+    "owner": "hostqubix",
+    "name": "connect",
+    "remote": "origin",
+    "defaultBranch": "main"
+  },
+  "versioning": {
+    "strategy": "decimal-rollover",
+    "maxMinor": 9,
+    "maxPatch": 9,
+    "tagPrefix": "v"
+  },
+  "release": {
+    "defaultChannel": "stable",
+    "requireCleanWorkingTree": true,
+    "requirePassingTests": true,
+    "requireProductionBuild": true,
+    "requireDocumentationBuild": true,
+    "requireDocumentationValidation": true,
+    "requireConfirmation": true
+  },
+  "github": {
+    "enabled": true,
+    "createRelease": true
+  },
+  "npm": {
+    "enabled": true,
+    "packageName": "@hostqubix/connect",
+    "publishThroughCI": true
+  },
+  "documentation": {
+    "enabled": true,
+    "engine": "vitepress",
+    "sourceDirectory": "docs",
+    "outputDirectory": "docs/.vitepress/dist",
+    "base": "/connect/",
+    "siteUrl": "https://hostqubix.github.io/connect/",
+    "hosting": "github-pages",
+    "deployThroughCI": true,
+    "deployOnStableRelease": true,
+    "generateCommandReference": true,
+    "generateConfigurationReference": true,
+    "generateApiReference": true,
+    "validateScreenshots": true,
+    "versionedDocumentation": true,
+    "localSearch": true
+  }
+}

@@ -15,6 +15,7 @@ const externals = [
 async function run() {
   fs.mkdirSync('dist/processes', { recursive: true });
   fs.mkdirSync('dist/scripts', { recursive: true });
+  fs.mkdirSync('dist/cli', { recursive: true });
 
   const entries = [
     { in: 'processes/worker.ts', out: 'dist/processes/worker.js' },
@@ -26,6 +27,7 @@ async function run() {
     { in: 'scripts/logs.ts', out: 'dist/scripts/logs.js' },
     { in: 'scripts/doctor.ts', out: 'dist/scripts/doctor.js' },
     { in: 'scripts/maintenance.ts', out: 'dist/scripts/maintenance.js' },
+    { in: 'src/cli/index.ts', out: 'dist/cli/index.js', banner: '#!/usr/bin/env node' },
   ].filter((e) => fs.existsSync(e.in));
 
   await Promise.all(
@@ -39,13 +41,17 @@ async function run() {
         format: 'cjs',
         sourcemap: true,
         external: externals,
+        ...(entry.banner ? { banner: { js: entry.banner } } : {}),
         alias: {
           '@': path.resolve(process.cwd(), 'src'),
         },
       }),
     ),
   );
-  console.log(`Built ${entries.length} process/script bundles into dist/.`);
+  if (fs.existsSync('dist/cli/index.js') && process.platform !== 'win32') {
+    fs.chmodSync('dist/cli/index.js', 0o755);
+  }
+  console.log(`Built ${entries.length} process/script/cli bundles into dist/.`);
 }
 
 run().catch((err) => {

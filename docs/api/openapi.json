@@ -1,0 +1,1046 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HostQubix Connect Local Management API",
+    "version": "1.4.0",
+    "description": "Local loopback REST API exposed by connect-web (127.0.0.1:3080). Do not expose management APIs through public tunnels."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3080"
+    }
+  ],
+  "paths": {
+    "/api/auth/2fa": {
+      "get": {
+        "summary": "GET /api/auth/2fa",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/auth/2fa",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "POST /api/auth/login",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "POST /api/auth/logout",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "GET /api/auth/me",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "summary": "POST /api/auth/password",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/auth/sessions": {
+      "delete": {
+        "summary": "DELETE /api/auth/sessions",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/auth/sessions",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/api-logs": {
+      "get": {
+        "summary": "GET /api/cloudflare/api-logs",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/connections": {
+      "delete": {
+        "summary": "DELETE /api/cloudflare/connections",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/cloudflare/connections",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/cloudflare/connections",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/cloudflare/connections",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/dns": {
+      "delete": {
+        "summary": "DELETE /api/cloudflare/dns",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/cloudflare/dns",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/cloudflare/dns",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/resources": {
+      "get": {
+        "summary": "GET /api/cloudflare/resources",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/sync": {
+      "post": {
+        "summary": "POST /api/cloudflare/sync",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/tunnels": {
+      "delete": {
+        "summary": "DELETE /api/cloudflare/tunnels",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/cloudflare/tunnels",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/cloudflare/tunnels",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/cloudflare/tunnels/{id}": {
+      "get": {
+        "summary": "GET /api/cloudflare/tunnels/{id}",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/cloudflare/tunnels/{id}",
+        "tags": [
+          "cloudflare"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/dashboard/overview": {
+      "get": {
+        "summary": "GET /api/dashboard/overview",
+        "tags": [
+          "dashboard"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/devtools": {
+      "delete": {
+        "summary": "DELETE /api/devtools",
+        "tags": [
+          "devtools"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/devtools",
+        "tags": [
+          "devtools"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/devtools",
+        "tags": [
+          "devtools"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/discovery/ports": {
+      "get": {
+        "summary": "GET /api/discovery/ports",
+        "tags": [
+          "discovery"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/gateway/routes": {
+      "delete": {
+        "summary": "DELETE /api/gateway/routes",
+        "tags": [
+          "gateway"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/gateway/routes",
+        "tags": [
+          "gateway"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/gateway/routes",
+        "tags": [
+          "gateway"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "GET /api/health",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/infrastructure/cloudflared": {
+      "get": {
+        "summary": "GET /api/infrastructure/cloudflared",
+        "tags": [
+          "infrastructure"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/infrastructure/cloudflared",
+        "tags": [
+          "infrastructure"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/infrastructure/processes": {
+      "get": {
+        "summary": "GET /api/infrastructure/processes",
+        "tags": [
+          "infrastructure"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/infrastructure/processes",
+        "tags": [
+          "infrastructure"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/monitoring": {
+      "delete": {
+        "summary": "DELETE /api/monitoring",
+        "tags": [
+          "monitoring"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/monitoring",
+        "tags": [
+          "monitoring"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/monitoring",
+        "tags": [
+          "monitoring"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/observability": {
+      "get": {
+        "summary": "GET /api/observability",
+        "tags": [
+          "observability"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/observability",
+        "tags": [
+          "observability"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "delete": {
+        "summary": "DELETE /api/projects",
+        "tags": [
+          "projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/projects",
+        "tags": [
+          "projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/projects",
+        "tags": [
+          "projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/quick-tunnels": {
+      "delete": {
+        "summary": "DELETE /api/quick-tunnels",
+        "tags": [
+          "quick-tunnels"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/quick-tunnels",
+        "tags": [
+          "quick-tunnels"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/quick-tunnels",
+        "tags": [
+          "quick-tunnels"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/security/encryption-keys": {
+      "get": {
+        "summary": "GET /api/security/encryption-keys",
+        "tags": [
+          "security"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/security/encryption-keys",
+        "tags": [
+          "security"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/setup/complete": {
+      "post": {
+        "summary": "POST /api/setup/complete",
+        "tags": [
+          "setup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/setup/status": {
+      "get": {
+        "summary": "GET /api/setup/status",
+        "tags": [
+          "setup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/storage": {
+      "get": {
+        "summary": "GET /api/storage",
+        "tags": [
+          "storage"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/storage",
+        "tags": [
+          "storage"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/system/reset": {
+      "post": {
+        "summary": "POST /api/system/reset",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/traffic": {
+      "get": {
+        "summary": "GET /api/traffic",
+        "tags": [
+          "traffic"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/traffic",
+        "tags": [
+          "traffic"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/traffic/stream": {
+      "get": {
+        "summary": "GET /api/traffic/stream",
+        "tags": [
+          "traffic"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    }
+  }
+}

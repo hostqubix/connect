@@ -1,0 +1,18 @@
+[Unit]
+Description=HostQubix Connect Runtime Supervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{WORKING_DIRECTORY}}
+Environment="NODE_ENV=production"
+Environment="CONNECT_HOME={{DATA_DIR}}"
+ExecStart={{NODE_EXECUTABLE}} {{CLI_ENTRYPOINT}} runtime run
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

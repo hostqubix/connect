@@ -8,6 +8,7 @@ import {
   claimNextJob,
   completeJob,
   failJob,
+  isQueuePaused,
   recoverExpiredJobLeases,
   renewJobLease,
   updateJobProgress,
@@ -24,6 +25,7 @@ const WORKER_ID = `worker-${process.pid}-${crypto.randomUUID().slice(0, 6)}`;
 let shuttingDown = false;
 
 async function processOneJob(): Promise<boolean> {
+  if (isQueuePaused()) return false;
   const job = claimNextJob(WORKER_ID);
   if (!job) return false;
 

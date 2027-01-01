@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   Bell,
+  BookOpen,
   Cloud,
   Cpu,
   FolderGit2,
@@ -96,6 +97,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/settings/storage', label: 'Storage & Backups', icon: <HardDrive className="h-4 w-4" /> },
       { href: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+      { href: '/help', label: 'Help & Docs', icon: <BookOpen className="h-4 w-4" /> },
     ],
   },
 ];

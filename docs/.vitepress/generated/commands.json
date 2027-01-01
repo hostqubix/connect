@@ -1,0 +1,4154 @@
+{
+  "version": "1.4.0",
+  "globalOptions": [
+    {
+      "flag": "--help, -h",
+      "description": "Display help for command"
+    },
+    {
+      "flag": "--version, -v",
+      "description": "Display installed version"
+    },
+    {
+      "flag": "--json",
+      "description": "Output machine-readable JSON"
+    },
+    {
+      "flag": "--verbose",
+      "description": "Enable verbose diagnostic output"
+    },
+    {
+      "flag": "--quiet, -q",
+      "description": "Suppress non-essential output"
+    },
+    {
+      "flag": "--no-color",
+      "description": "Disable ANSI color formatting"
+    },
+    {
+      "flag": "--yes, -y",
+      "description": "Skip interactive confirmation prompts"
+    },
+    {
+      "flag": "--timeout <ms>",
+      "description": "Operation timeout in milliseconds",
+      "defaultValue": "15000"
+    },
+    {
+      "flag": "--config <path>",
+      "description": "Override data/config directory path"
+    },
+    {
+      "flag": "--dry-run",
+      "description": "Preview changes without mutating state"
+    }
+  ],
+  "exitCodes": [
+    {
+      "code": 0,
+      "meaning": "Success"
+    },
+    {
+      "code": 1,
+      "meaning": "General runtime or command error"
+    },
+    {
+      "code": 2,
+      "meaning": "Invalid arguments or usage error"
+    },
+    {
+      "code": 3,
+      "meaning": "Validation or doctor check failure"
+    },
+    {
+      "code": 4,
+      "meaning": "Permission or authentication required"
+    },
+    {
+      "code": 5,
+      "meaning": "External dependency unavailable (e.g., gh, docker, cloudflared)"
+    },
+    {
+      "code": 130,
+      "meaning": "Interrupted by signal (SIGINT)"
+    }
+  ],
+  "commands": [
+    {
+      "name": "init",
+      "group": "lifecycle",
+      "description": "Initialize Connect data directories, configuration, encryption key, and SQLite database.",
+      "syntax": "connect init",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#init",
+      "examples": [
+        "connect init",
+        "connect init --json"
+      ],
+      "related": [
+        "doctor",
+        "start"
+      ]
+    },
+    {
+      "name": "start",
+      "group": "lifecycle",
+      "description": "Start the Connect runtime (Web dashboard, Worker, and Gateway).",
+      "syntax": "connect start [--foreground | --background] [--no-browser] [--port <port>]",
+      "options": [
+        {
+          "flag": "--foreground",
+          "description": "Run supervisor attached to the current terminal"
+        },
+        {
+          "flag": "--background",
+          "description": "Start supervisor detached in the background"
+        },
+        {
+          "flag": "--no-browser",
+          "description": "Do not automatically open the dashboard URL"
+        },
+        {
+          "flag": "--port <port>",
+          "description": "Override web dashboard port",
+          "defaultValue": "3080"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#start",
+      "examples": [
+        "connect start",
+        "connect start --background --no-browser",
+        "connect start --port 3090"
+      ],
+      "related": [
+        "stop",
+        "restart",
+        "status",
+        "service install"
+      ]
+    },
+    {
+      "name": "stop",
+      "group": "lifecycle",
+      "description": "Gracefully stop the running Connect runtime supervisor and managed components.",
+      "syntax": "connect stop [--timeout <seconds>] [--force]",
+      "options": [
+        {
+          "flag": "--timeout <seconds>",
+          "description": "Graceful shutdown timeout",
+          "defaultValue": "15"
+        },
+        {
+          "flag": "--force",
+          "description": "Force terminate if graceful drain times out"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#stop",
+      "examples": [
+        "connect stop",
+        "connect stop --timeout 30",
+        "connect stop --force"
+      ],
+      "related": [
+        "start",
+        "restart",
+        "status"
+      ]
+    },
+    {
+      "name": "restart",
+      "group": "lifecycle",
+      "description": "Restart the Connect runtime or native background service.",
+      "syntax": "connect restart",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#restart",
+      "examples": [
+        "connect restart"
+      ],
+      "related": [
+        "start",
+        "stop",
+        "status"
+      ]
+    },
+    {
+      "name": "status",
+      "group": "lifecycle",
+      "description": "Display runtime, service, component, database, queue, and resource status.",
+      "syntax": "connect status [--json]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#status",
+      "examples": [
+        "connect status",
+        "connect status --json"
+      ],
+      "related": [
+        "doctor",
+        "info",
+        "logs"
+      ]
+    },
+    {
+      "name": "doctor",
+      "group": "lifecycle",
+      "description": "Run environment, runtime, database, service, port, and integration health checks.",
+      "syntax": "connect doctor [--json] [--fix]",
+      "options": [
+        {
+          "flag": "--fix",
+          "description": "Attempt safe automatic repairs (e.g., initialize missing dirs/migrations)"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#doctor",
+      "examples": [
+        "connect doctor",
+        "connect doctor --fix",
+        "connect doctor --json"
+      ],
+      "related": [
+        "status",
+        "service doctor",
+        "diagnostics network"
+      ]
+    },
+    {
+      "name": "open",
+      "group": "lifecycle",
+      "description": "Open the local Connect web dashboard URL in the default browser.",
+      "syntax": "connect open",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/lifecycle.html#open",
+      "examples": [
+        "connect open"
+      ],
+      "related": [
+        "start",
+        "status"
+      ]
+    },
+    {
+      "name": "info",
+      "group": "lifecycle",
+      "description": "Display installed version, paths, platform capabilities, and ports.",
+      "syntax": "connect info [--json]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/lifecycle.html#info",
+      "examples": [
+        "connect info",
+        "connect info --json"
+      ],
+      "related": [
+        "status",
+        "config"
+      ]
+    },
+    {
+      "name": "logs",
+      "group": "lifecycle",
+      "description": "Inspect structured Connect component logs.",
+      "syntax": "connect logs [--component <name>] [--level <level>] [--lines <n>] [--follow]",
+      "options": [
+        {
+          "flag": "--component <name>",
+          "description": "Filter component (web, worker, gateway, service, runtime)"
+        },
+        {
+          "flag": "--level <level>",
+          "description": "Filter severity level"
+        },
+        {
+          "flag": "--lines <n>",
+          "description": "Number of trailing lines",
+          "defaultValue": "100"
+        },
+        {
+          "flag": "--follow, -f",
+          "description": "Stream log output"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/logs.html",
+      "examples": [
+        "connect logs",
+        "connect logs --component worker --lines 50",
+        "connect logs --follow"
+      ],
+      "related": [
+        "status",
+        "diagnostics export"
+      ]
+    },
+    {
+      "name": "config",
+      "group": "configuration",
+      "description": "Display resolved Connect paths, ports, and release/update configuration.",
+      "syntax": "connect config [show | path]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/configuration.html",
+      "examples": [
+        "connect config",
+        "connect config path",
+        "connect config --json"
+      ],
+      "related": [
+        "info",
+        "init"
+      ]
+    },
+    {
+      "name": "reset",
+      "group": "lifecycle",
+      "description": "Reset local Connect data and return to first-time setup (requires explicit confirmation).",
+      "syntax": "connect reset [--yes]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/lifecycle.html#reset",
+      "examples": [
+        "connect reset"
+      ],
+      "related": [
+        "uninstall",
+        "backup create"
+      ]
+    },
+    {
+      "name": "uninstall",
+      "group": "lifecycle",
+      "description": "Stop services, remove service registration, and clean runtime files. Preserves data by default.",
+      "syntax": "connect uninstall [--purge-data] [--yes]",
+      "options": [
+        {
+          "flag": "--purge-data",
+          "description": "Delete all local Connect data directory contents"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/lifecycle.html#uninstall",
+      "examples": [
+        "connect uninstall",
+        "connect uninstall --purge-data"
+      ],
+      "related": [
+        "service uninstall",
+        "reset"
+      ]
+    },
+    {
+      "name": "completion",
+      "group": "lifecycle",
+      "description": "Generate shell completion scripts (bash, zsh, fish, powershell).",
+      "syntax": "connect completion <bash|zsh|fish|powershell>",
+      "arguments": [
+        {
+          "name": "shell",
+          "description": "Target shell",
+          "required": true
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/lifecycle.html#completion",
+      "examples": [
+        "connect completion zsh",
+        "connect completion bash"
+      ],
+      "related": [
+        "help"
+      ]
+    },
+    {
+      "name": "help",
+      "group": "lifecycle",
+      "description": "Show help for Connect or a specific command.",
+      "syntax": "connect help [command]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "cli/index.html",
+      "examples": [
+        "connect help",
+        "connect help start"
+      ],
+      "related": [
+        "docs command"
+      ]
+    },
+    {
+      "name": "runtime run",
+      "group": "lifecycle",
+      "description": "Internal unified process supervisor managing Web, Worker, and Gateway.",
+      "syntax": "connect runtime run [--port <port>]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": false,
+      "docsPath": "architecture/runtime-supervisor.html",
+      "examples": [
+        "connect runtime run"
+      ],
+      "related": [
+        "start",
+        "service install"
+      ]
+    },
+    {
+      "name": "service install",
+      "group": "services",
+      "description": "Manage native OS background service (install).",
+      "syntax": "connect service install [--user | --system] [--enable] [--start]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Install user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Install system-boot service (requires elevation)"
+        },
+        {
+          "flag": "--enable",
+          "description": "Enable automatic startup"
+        },
+        {
+          "flag": "--start",
+          "description": "Start service immediately"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#install",
+      "examples": [
+        "connect service install --user --enable --start",
+        "connect service install --system --enable --start"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service uninstall",
+      "group": "services",
+      "description": "Manage native OS background service (uninstall).",
+      "syntax": "connect service uninstall [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#uninstall",
+      "examples": [
+        "connect service uninstall"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service start",
+      "group": "services",
+      "description": "Manage native OS background service (start).",
+      "syntax": "connect service start [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#start",
+      "examples": [
+        "connect service start"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service stop",
+      "group": "services",
+      "description": "Manage native OS background service (stop).",
+      "syntax": "connect service stop [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#stop",
+      "examples": [
+        "connect service stop"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service restart",
+      "group": "services",
+      "description": "Manage native OS background service (restart).",
+      "syntax": "connect service restart [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#restart",
+      "examples": [
+        "connect service restart"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service status",
+      "group": "services",
+      "description": "Manage native OS background service (status).",
+      "syntax": "connect service status [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#status",
+      "examples": [
+        "connect service status"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service enable",
+      "group": "services",
+      "description": "Manage native OS background service (enable).",
+      "syntax": "connect service enable [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#enable",
+      "examples": [
+        "connect service enable"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service disable",
+      "group": "services",
+      "description": "Manage native OS background service (disable).",
+      "syntax": "connect service disable [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#disable",
+      "examples": [
+        "connect service disable"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service logs",
+      "group": "services",
+      "description": "Manage native OS background service (logs).",
+      "syntax": "connect service logs [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#logs",
+      "examples": [
+        "connect service logs"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service doctor",
+      "group": "services",
+      "description": "Manage native OS background service (doctor).",
+      "syntax": "connect service doctor [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#doctor",
+      "examples": [
+        "connect service doctor"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "service repair",
+      "group": "services",
+      "description": "Manage native OS background service (repair).",
+      "syntax": "connect service repair [--user | --system]",
+      "options": [
+        {
+          "flag": "--user",
+          "description": "Target user-level service (default)"
+        },
+        {
+          "flag": "--system",
+          "description": "Target system-level service"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/services.html#repair",
+      "examples": [
+        "connect service repair"
+      ],
+      "related": [
+        "autostart status",
+        "status"
+      ]
+    },
+    {
+      "name": "autostart enable",
+      "group": "autostart",
+      "description": "Enable automatic startup via the native service manager.",
+      "syntax": "connect autostart enable [--user | --system]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/autostart.html#enable",
+      "examples": [
+        "connect autostart enable"
+      ],
+      "related": [
+        "service status",
+        "service install"
+      ]
+    },
+    {
+      "name": "autostart disable",
+      "group": "autostart",
+      "description": "Disable automatic startup via the native service manager.",
+      "syntax": "connect autostart disable [--user | --system]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/autostart.html#disable",
+      "examples": [
+        "connect autostart disable"
+      ],
+      "related": [
+        "service status",
+        "service install"
+      ]
+    },
+    {
+      "name": "autostart status",
+      "group": "autostart",
+      "description": "Inspect automatic startup via the native service manager.",
+      "syntax": "connect autostart status [--user | --system]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/autostart.html#status",
+      "examples": [
+        "connect autostart status"
+      ],
+      "related": [
+        "service status",
+        "service install"
+      ]
+    },
+    {
+      "name": "update",
+      "group": "updates",
+      "description": "Check or install HostQubix Connect updates using Node.js.",
+      "syntax": "connect update [--check] [--channel <stable|beta|alpha|rc>] [--version <ver>] [--dry-run]",
+      "options": [
+        {
+          "flag": "--check",
+          "description": "Check for updates without installing"
+        },
+        {
+          "flag": "--channel <channel>",
+          "description": "Release channel (stable, beta, alpha, rc)"
+        },
+        {
+          "flag": "--version <ver>",
+          "description": "Install explicit version"
+        },
+        {
+          "flag": "--dry-run",
+          "description": "Preview update plan"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html",
+      "examples": [
+        "connect update --check",
+        "connect update --channel beta --dry-run",
+        "connect update"
+      ],
+      "related": [
+        "update status",
+        "update doctor"
+      ]
+    },
+    {
+      "name": "update settings",
+      "group": "updates",
+      "description": "Manage Connect application update settings.",
+      "syntax": "connect update settings",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#settings",
+      "examples": [
+        "connect update settings"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update enable",
+      "group": "updates",
+      "description": "Manage Connect application update enable.",
+      "syntax": "connect update enable",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#enable",
+      "examples": [
+        "connect update enable"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update disable",
+      "group": "updates",
+      "description": "Manage Connect application update disable.",
+      "syntax": "connect update disable",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#disable",
+      "examples": [
+        "connect update disable"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update status",
+      "group": "updates",
+      "description": "Manage Connect application update status.",
+      "syntax": "connect update status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#status",
+      "examples": [
+        "connect update status"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update resume",
+      "group": "updates",
+      "description": "Manage Connect application update resume.",
+      "syntax": "connect update resume",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#resume",
+      "examples": [
+        "connect update resume"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update doctor",
+      "group": "updates",
+      "description": "Manage Connect application update doctor.",
+      "syntax": "connect update doctor",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#doctor",
+      "examples": [
+        "connect update doctor"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "queue status",
+      "group": "queue",
+      "description": "SQLite persistent background queue: status.",
+      "syntax": "connect queue status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#status",
+      "examples": [
+        "connect queue status"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue list",
+      "group": "queue",
+      "description": "SQLite persistent background queue: list.",
+      "syntax": "connect queue list",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#list",
+      "examples": [
+        "connect queue list"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue failed",
+      "group": "queue",
+      "description": "SQLite persistent background queue: failed.",
+      "syntax": "connect queue failed",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#failed",
+      "examples": [
+        "connect queue failed"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue retry",
+      "group": "queue",
+      "description": "SQLite persistent background queue: retry.",
+      "syntax": "connect queue retry <jobId>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#retry",
+      "examples": [
+        "connect queue retry <job-id>"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue cancel",
+      "group": "queue",
+      "description": "SQLite persistent background queue: cancel.",
+      "syntax": "connect queue cancel <jobId>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#cancel",
+      "examples": [
+        "connect queue cancel <job-id>"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue pause",
+      "group": "queue",
+      "description": "SQLite persistent background queue: pause.",
+      "syntax": "connect queue pause",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#pause",
+      "examples": [
+        "connect queue pause"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue resume",
+      "group": "queue",
+      "description": "SQLite persistent background queue: resume.",
+      "syntax": "connect queue resume",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#resume",
+      "examples": [
+        "connect queue resume"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "queue purge",
+      "group": "queue",
+      "description": "SQLite persistent background queue: purge.",
+      "syntax": "connect queue purge",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/queue.html#purge",
+      "examples": [
+        "connect queue purge"
+      ],
+      "related": [
+        "queue status",
+        "status"
+      ]
+    },
+    {
+      "name": "projects list",
+      "group": "projects",
+      "description": "Local development project management: list.",
+      "syntax": "connect projects list [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#list",
+      "examples": [
+        "connect projects list"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects add",
+      "group": "projects",
+      "description": "Local development project management: add.",
+      "syntax": "connect projects add [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#add",
+      "examples": [
+        "connect projects import ./my-app"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects import",
+      "group": "projects",
+      "description": "Local development project management: import.",
+      "syntax": "connect projects import [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#import",
+      "examples": [
+        "connect projects import ./my-app"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects info",
+      "group": "projects",
+      "description": "Local development project management: info.",
+      "syntax": "connect projects info [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#info",
+      "examples": [
+        "connect projects info"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects start",
+      "group": "projects",
+      "description": "Local development project management: start.",
+      "syntax": "connect projects start [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#start",
+      "examples": [
+        "connect projects start"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects stop",
+      "group": "projects",
+      "description": "Local development project management: stop.",
+      "syntax": "connect projects stop [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#stop",
+      "examples": [
+        "connect projects stop"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects restart",
+      "group": "projects",
+      "description": "Local development project management: restart.",
+      "syntax": "connect projects restart [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#restart",
+      "examples": [
+        "connect projects restart"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects logs",
+      "group": "projects",
+      "description": "Local development project management: logs.",
+      "syntax": "connect projects logs [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#logs",
+      "examples": [
+        "connect projects logs"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "projects remove",
+      "group": "projects",
+      "description": "Local development project management: remove.",
+      "syntax": "connect projects remove [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/projects.html#remove",
+      "examples": [
+        "connect projects remove"
+      ],
+      "related": [
+        "ports list",
+        "tunnel list"
+      ]
+    },
+    {
+      "name": "tunnel list",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: list.",
+      "syntax": "connect tunnel list [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#list",
+      "examples": [
+        "connect tunnel list"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel create",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: create.",
+      "syntax": "connect tunnel create [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#create",
+      "examples": [
+        "connect tunnel create"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel quick",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: quick.",
+      "syntax": "connect tunnel quick [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#quick",
+      "examples": [
+        "connect tunnel quick http://127.0.0.1:3000"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel start",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: start.",
+      "syntax": "connect tunnel start [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#start",
+      "examples": [
+        "connect tunnel start"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel stop",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: stop.",
+      "syntax": "connect tunnel stop [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#stop",
+      "examples": [
+        "connect tunnel stop"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel restart",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: restart.",
+      "syntax": "connect tunnel restart [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#restart",
+      "examples": [
+        "connect tunnel restart"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel status",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: status.",
+      "syntax": "connect tunnel status [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#status",
+      "examples": [
+        "connect tunnel status"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel logs",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: logs.",
+      "syntax": "connect tunnel logs [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#logs",
+      "examples": [
+        "connect tunnel logs"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "tunnel delete",
+      "group": "tunnels",
+      "description": "Cloudflare Tunnel lifecycle: delete.",
+      "syntax": "connect tunnel delete [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/tunnels.html#delete",
+      "examples": [
+        "connect tunnel delete"
+      ],
+      "related": [
+        "cloudflare status",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare accounts",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: accounts.",
+      "syntax": "connect cloudflare accounts",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#accounts",
+      "examples": [
+        "connect cloudflare accounts"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare login",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: login.",
+      "syntax": "connect cloudflare login",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#login",
+      "examples": [
+        "connect cloudflare login"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare logout",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: logout.",
+      "syntax": "connect cloudflare logout",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#logout",
+      "examples": [
+        "connect cloudflare logout"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare status",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: status.",
+      "syntax": "connect cloudflare status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#status",
+      "examples": [
+        "connect cloudflare status"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare sync",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: sync.",
+      "syntax": "connect cloudflare sync",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#sync",
+      "examples": [
+        "connect cloudflare sync"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare zones",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: zones.",
+      "syntax": "connect cloudflare zones",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#zones",
+      "examples": [
+        "connect cloudflare zones"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "cloudflare doctor",
+      "group": "cloudflare",
+      "description": "Cloudflare account and API management: doctor.",
+      "syntax": "connect cloudflare doctor",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/cloudflare.html#doctor",
+      "examples": [
+        "connect cloudflare doctor"
+      ],
+      "related": [
+        "tunnel list",
+        "dns list"
+      ]
+    },
+    {
+      "name": "dns list",
+      "group": "dns",
+      "description": "DNS record management and lookup: list.",
+      "syntax": "connect dns list [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/dns.html#list",
+      "examples": [
+        "connect dns list"
+      ],
+      "related": [
+        "cloudflare zones",
+        "diagnostics dns"
+      ]
+    },
+    {
+      "name": "dns add",
+      "group": "dns",
+      "description": "DNS record management and lookup: add.",
+      "syntax": "connect dns add [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/dns.html#add",
+      "examples": [
+        "connect dns add"
+      ],
+      "related": [
+        "cloudflare zones",
+        "diagnostics dns"
+      ]
+    },
+    {
+      "name": "dns update",
+      "group": "dns",
+      "description": "DNS record management and lookup: update.",
+      "syntax": "connect dns update [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/dns.html#update",
+      "examples": [
+        "connect dns update"
+      ],
+      "related": [
+        "cloudflare zones",
+        "diagnostics dns"
+      ]
+    },
+    {
+      "name": "dns delete",
+      "group": "dns",
+      "description": "DNS record management and lookup: delete.",
+      "syntax": "connect dns delete [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/dns.html#delete",
+      "examples": [
+        "connect dns delete"
+      ],
+      "related": [
+        "cloudflare zones",
+        "diagnostics dns"
+      ]
+    },
+    {
+      "name": "dns lookup",
+      "group": "dns",
+      "description": "DNS record management and lookup: lookup.",
+      "syntax": "connect dns lookup [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/dns.html#lookup",
+      "examples": [
+        "connect dns lookup example.com"
+      ],
+      "related": [
+        "cloudflare zones",
+        "diagnostics dns"
+      ]
+    },
+    {
+      "name": "ports list",
+      "group": "ports",
+      "description": "Local listening port discovery and inspection: list.",
+      "syntax": "connect ports list",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/ports.html#list",
+      "examples": [
+        "connect ports list"
+      ],
+      "related": [
+        "projects list",
+        "diagnostics tcp"
+      ]
+    },
+    {
+      "name": "ports check",
+      "group": "ports",
+      "description": "Local listening port discovery and inspection: check.",
+      "syntax": "connect ports check <port>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/ports.html#check",
+      "examples": [
+        "connect ports check 3000"
+      ],
+      "related": [
+        "projects list",
+        "diagnostics tcp"
+      ]
+    },
+    {
+      "name": "ports find",
+      "group": "ports",
+      "description": "Local listening port discovery and inspection: find.",
+      "syntax": "connect ports find",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/ports.html#find",
+      "examples": [
+        "connect ports find"
+      ],
+      "related": [
+        "projects list",
+        "diagnostics tcp"
+      ]
+    },
+    {
+      "name": "ports inspect",
+      "group": "ports",
+      "description": "Local listening port discovery and inspection: inspect.",
+      "syntax": "connect ports inspect <port>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/ports.html#inspect",
+      "examples": [
+        "connect ports inspect"
+      ],
+      "related": [
+        "projects list",
+        "diagnostics tcp"
+      ]
+    },
+    {
+      "name": "domains list",
+      "group": "domains",
+      "description": "Local domain mapping (.test): list.",
+      "syntax": "connect domains list [domain] [targetUrl]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/domains.html#list",
+      "examples": [
+        "connect domains list"
+      ],
+      "related": [
+        "certificates list",
+        "gateway routes"
+      ]
+    },
+    {
+      "name": "domains add",
+      "group": "domains",
+      "description": "Local domain mapping (.test): add.",
+      "syntax": "connect domains add [domain] [targetUrl]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/domains.html#add",
+      "examples": [
+        "connect domains add app.test http://127.0.0.1:3000"
+      ],
+      "related": [
+        "certificates list",
+        "gateway routes"
+      ]
+    },
+    {
+      "name": "domains remove",
+      "group": "domains",
+      "description": "Local domain mapping (.test): remove.",
+      "syntax": "connect domains remove [domain] [targetUrl]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/domains.html#remove",
+      "examples": [
+        "connect domains remove"
+      ],
+      "related": [
+        "certificates list",
+        "gateway routes"
+      ]
+    },
+    {
+      "name": "domains status",
+      "group": "domains",
+      "description": "Local domain mapping (.test): status.",
+      "syntax": "connect domains status [domain] [targetUrl]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/domains.html#status",
+      "examples": [
+        "connect domains status"
+      ],
+      "related": [
+        "certificates list",
+        "gateway routes"
+      ]
+    },
+    {
+      "name": "domains doctor",
+      "group": "domains",
+      "description": "Local domain mapping (.test): doctor.",
+      "syntax": "connect domains doctor [domain] [targetUrl]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/domains.html#doctor",
+      "examples": [
+        "connect domains doctor"
+      ],
+      "related": [
+        "certificates list",
+        "gateway routes"
+      ]
+    },
+    {
+      "name": "certificates list",
+      "group": "certificates",
+      "description": "Local HTTPS certificate management: list.",
+      "syntax": "connect certificates list [domain]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/certificates.html#list",
+      "examples": [
+        "connect certificates list"
+      ],
+      "related": [
+        "domains list",
+        "diagnostics tls"
+      ]
+    },
+    {
+      "name": "certificates create",
+      "group": "certificates",
+      "description": "Local HTTPS certificate management: create.",
+      "syntax": "connect certificates create [domain]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/certificates.html#create",
+      "examples": [
+        "connect certificates create app.test"
+      ],
+      "related": [
+        "domains list",
+        "diagnostics tls"
+      ]
+    },
+    {
+      "name": "certificates renew",
+      "group": "certificates",
+      "description": "Local HTTPS certificate management: renew.",
+      "syntax": "connect certificates renew [domain]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/certificates.html#renew",
+      "examples": [
+        "connect certificates renew"
+      ],
+      "related": [
+        "domains list",
+        "diagnostics tls"
+      ]
+    },
+    {
+      "name": "certificates trust",
+      "group": "certificates",
+      "description": "Local HTTPS certificate management: trust.",
+      "syntax": "connect certificates trust [domain]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/certificates.html#trust",
+      "examples": [
+        "connect certificates trust"
+      ],
+      "related": [
+        "domains list",
+        "diagnostics tls"
+      ]
+    },
+    {
+      "name": "certificates untrust",
+      "group": "certificates",
+      "description": "Local HTTPS certificate management: untrust.",
+      "syntax": "connect certificates untrust [domain]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/certificates.html#untrust",
+      "examples": [
+        "connect certificates untrust"
+      ],
+      "related": [
+        "domains list",
+        "diagnostics tls"
+      ]
+    },
+    {
+      "name": "certificates remove",
+      "group": "certificates",
+      "description": "Local HTTPS certificate management: remove.",
+      "syntax": "connect certificates remove [domain]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "optional-admin",
+      "jsonSupport": true,
+      "docsPath": "cli/certificates.html#remove",
+      "examples": [
+        "connect certificates remove"
+      ],
+      "related": [
+        "domains list",
+        "diagnostics tls"
+      ]
+    },
+    {
+      "name": "gateway status",
+      "group": "gateway",
+      "description": "Reverse proxy gateway control: status.",
+      "syntax": "connect gateway status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/gateway.html#status",
+      "examples": [
+        "connect gateway status"
+      ],
+      "related": [
+        "traffic list",
+        "status"
+      ]
+    },
+    {
+      "name": "gateway routes",
+      "group": "gateway",
+      "description": "Reverse proxy gateway control: routes.",
+      "syntax": "connect gateway routes",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/gateway.html#routes",
+      "examples": [
+        "connect gateway routes"
+      ],
+      "related": [
+        "traffic list",
+        "status"
+      ]
+    },
+    {
+      "name": "gateway reload",
+      "group": "gateway",
+      "description": "Reverse proxy gateway control: reload.",
+      "syntax": "connect gateway reload",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/gateway.html#reload",
+      "examples": [
+        "connect gateway reload"
+      ],
+      "related": [
+        "traffic list",
+        "status"
+      ]
+    },
+    {
+      "name": "gateway logs",
+      "group": "gateway",
+      "description": "Reverse proxy gateway control: logs.",
+      "syntax": "connect gateway logs",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/gateway.html#logs",
+      "examples": [
+        "connect gateway logs"
+      ],
+      "related": [
+        "traffic list",
+        "status"
+      ]
+    },
+    {
+      "name": "traffic list",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: list.",
+      "syntax": "connect traffic list [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#list",
+      "examples": [
+        "connect traffic list"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "traffic inspect",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: inspect.",
+      "syntax": "connect traffic inspect [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#inspect",
+      "examples": [
+        "connect traffic inspect"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "traffic replay",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: replay.",
+      "syntax": "connect traffic replay [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#replay",
+      "examples": [
+        "connect traffic replay"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "traffic export",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: export.",
+      "syntax": "connect traffic export [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#export",
+      "examples": [
+        "connect traffic export"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "traffic clear",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: clear.",
+      "syntax": "connect traffic clear [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#clear",
+      "examples": [
+        "connect traffic clear"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "traffic pause",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: pause.",
+      "syntax": "connect traffic pause [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#pause",
+      "examples": [
+        "connect traffic pause"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "traffic resume",
+      "group": "traffic",
+      "description": "HTTP traffic inspection: resume.",
+      "syntax": "connect traffic resume [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/traffic.html#resume",
+      "examples": [
+        "connect traffic resume"
+      ],
+      "related": [
+        "gateway status",
+        "api request"
+      ]
+    },
+    {
+      "name": "api request",
+      "group": "api-client",
+      "description": "Built-in API testing client: request.",
+      "syntax": "connect api request <method> <url>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/api-client.html#request",
+      "examples": [
+        "connect api request GET http://127.0.0.1:3080/api/health"
+      ],
+      "related": [
+        "traffic list",
+        "webhooks list"
+      ]
+    },
+    {
+      "name": "api collections",
+      "group": "api-client",
+      "description": "Built-in API testing client: collections.",
+      "syntax": "connect api collections",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/api-client.html#collections",
+      "examples": [
+        "connect api collections"
+      ],
+      "related": [
+        "traffic list",
+        "webhooks list"
+      ]
+    },
+    {
+      "name": "api import",
+      "group": "api-client",
+      "description": "Built-in API testing client: import.",
+      "syntax": "connect api import",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/api-client.html#import",
+      "examples": [
+        "connect api import"
+      ],
+      "related": [
+        "traffic list",
+        "webhooks list"
+      ]
+    },
+    {
+      "name": "api export",
+      "group": "api-client",
+      "description": "Built-in API testing client: export.",
+      "syntax": "connect api export",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/api-client.html#export",
+      "examples": [
+        "connect api export"
+      ],
+      "related": [
+        "traffic list",
+        "webhooks list"
+      ]
+    },
+    {
+      "name": "api history",
+      "group": "api-client",
+      "description": "Built-in API testing client: history.",
+      "syntax": "connect api history",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/api-client.html#history",
+      "examples": [
+        "connect api history"
+      ],
+      "related": [
+        "traffic list",
+        "webhooks list"
+      ]
+    },
+    {
+      "name": "webhooks list",
+      "group": "webhooks",
+      "description": "Local webhook endpoints and replay: list.",
+      "syntax": "connect webhooks list [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/webhooks.html#list",
+      "examples": [
+        "connect webhooks list"
+      ],
+      "related": [
+        "gateway routes",
+        "traffic list"
+      ]
+    },
+    {
+      "name": "webhooks create",
+      "group": "webhooks",
+      "description": "Local webhook endpoints and replay: create.",
+      "syntax": "connect webhooks create [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/webhooks.html#create",
+      "examples": [
+        "connect webhooks create"
+      ],
+      "related": [
+        "gateway routes",
+        "traffic list"
+      ]
+    },
+    {
+      "name": "webhooks inspect",
+      "group": "webhooks",
+      "description": "Local webhook endpoints and replay: inspect.",
+      "syntax": "connect webhooks inspect [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/webhooks.html#inspect",
+      "examples": [
+        "connect webhooks inspect"
+      ],
+      "related": [
+        "gateway routes",
+        "traffic list"
+      ]
+    },
+    {
+      "name": "webhooks replay",
+      "group": "webhooks",
+      "description": "Local webhook endpoints and replay: replay.",
+      "syntax": "connect webhooks replay [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/webhooks.html#replay",
+      "examples": [
+        "connect webhooks replay"
+      ],
+      "related": [
+        "gateway routes",
+        "traffic list"
+      ]
+    },
+    {
+      "name": "webhooks delete",
+      "group": "webhooks",
+      "description": "Local webhook endpoints and replay: delete.",
+      "syntax": "connect webhooks delete [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/webhooks.html#delete",
+      "examples": [
+        "connect webhooks delete"
+      ],
+      "related": [
+        "gateway routes",
+        "traffic list"
+      ]
+    },
+    {
+      "name": "monitor list",
+      "group": "monitoring",
+      "description": "Health check monitoring: list.",
+      "syntax": "connect monitor list [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#list",
+      "examples": [
+        "connect monitor list"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "monitor add",
+      "group": "monitoring",
+      "description": "Health check monitoring: add.",
+      "syntax": "connect monitor add [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#add",
+      "examples": [
+        "connect monitor add"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "monitor remove",
+      "group": "monitoring",
+      "description": "Health check monitoring: remove.",
+      "syntax": "connect monitor remove [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#remove",
+      "examples": [
+        "connect monitor remove"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "monitor status",
+      "group": "monitoring",
+      "description": "Health check monitoring: status.",
+      "syntax": "connect monitor status [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#status",
+      "examples": [
+        "connect monitor status"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "monitor check",
+      "group": "monitoring",
+      "description": "Health check monitoring: check.",
+      "syntax": "connect monitor check [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#check",
+      "examples": [
+        "connect monitor check"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "monitor pause",
+      "group": "monitoring",
+      "description": "Health check monitoring: pause.",
+      "syntax": "connect monitor pause [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#pause",
+      "examples": [
+        "connect monitor pause"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "monitor resume",
+      "group": "monitoring",
+      "description": "Health check monitoring: resume.",
+      "syntax": "connect monitor resume [args]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/monitoring.html#resume",
+      "examples": [
+        "connect monitor resume"
+      ],
+      "related": [
+        "diagnostics network",
+        "status"
+      ]
+    },
+    {
+      "name": "docker status",
+      "group": "docker",
+      "description": "Optional Docker management: status.",
+      "syntax": "connect docker status [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#status",
+      "examples": [
+        "connect docker status"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker containers",
+      "group": "docker",
+      "description": "Optional Docker management: containers.",
+      "syntax": "connect docker containers [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#containers",
+      "examples": [
+        "connect docker containers"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker images",
+      "group": "docker",
+      "description": "Optional Docker management: images.",
+      "syntax": "connect docker images [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#images",
+      "examples": [
+        "connect docker images"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker volumes",
+      "group": "docker",
+      "description": "Optional Docker management: volumes.",
+      "syntax": "connect docker volumes [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#volumes",
+      "examples": [
+        "connect docker volumes"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker networks",
+      "group": "docker",
+      "description": "Optional Docker management: networks.",
+      "syntax": "connect docker networks [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#networks",
+      "examples": [
+        "connect docker networks"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker start",
+      "group": "docker",
+      "description": "Optional Docker management: start.",
+      "syntax": "connect docker start [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#start",
+      "examples": [
+        "connect docker start"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker stop",
+      "group": "docker",
+      "description": "Optional Docker management: stop.",
+      "syntax": "connect docker stop [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#stop",
+      "examples": [
+        "connect docker stop"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker restart",
+      "group": "docker",
+      "description": "Optional Docker management: restart.",
+      "syntax": "connect docker restart [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#restart",
+      "examples": [
+        "connect docker restart"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker logs",
+      "group": "docker",
+      "description": "Optional Docker management: logs.",
+      "syntax": "connect docker logs [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#logs",
+      "examples": [
+        "connect docker logs"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "docker compose",
+      "group": "docker",
+      "description": "Optional Docker management: compose.",
+      "syntax": "connect docker compose [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/docker.html#compose",
+      "examples": [
+        "connect docker compose"
+      ],
+      "related": [
+        "projects list",
+        "ports list"
+      ]
+    },
+    {
+      "name": "database status",
+      "group": "database",
+      "description": "SQLite database maintenance: status.",
+      "syntax": "connect database status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/database.html#status",
+      "examples": [
+        "connect database status"
+      ],
+      "related": [
+        "backup create",
+        "doctor"
+      ]
+    },
+    {
+      "name": "database check",
+      "group": "database",
+      "description": "SQLite database maintenance: check.",
+      "syntax": "connect database check",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/database.html#check",
+      "examples": [
+        "connect database check"
+      ],
+      "related": [
+        "backup create",
+        "doctor"
+      ]
+    },
+    {
+      "name": "database migrate",
+      "group": "database",
+      "description": "SQLite database maintenance: migrate.",
+      "syntax": "connect database migrate",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/database.html#migrate",
+      "examples": [
+        "connect database migrate"
+      ],
+      "related": [
+        "backup create",
+        "doctor"
+      ]
+    },
+    {
+      "name": "database optimize",
+      "group": "database",
+      "description": "SQLite database maintenance: optimize.",
+      "syntax": "connect database optimize",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/database.html#optimize",
+      "examples": [
+        "connect database optimize"
+      ],
+      "related": [
+        "backup create",
+        "doctor"
+      ]
+    },
+    {
+      "name": "backup create",
+      "group": "backup",
+      "description": "Consistent SQLite backup management: create.",
+      "syntax": "connect backup create",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/backup.html#create",
+      "examples": [
+        "connect backup create"
+      ],
+      "related": [
+        "database check",
+        "reset"
+      ]
+    },
+    {
+      "name": "backup list",
+      "group": "backup",
+      "description": "Consistent SQLite backup management: list.",
+      "syntax": "connect backup list",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/backup.html#list",
+      "examples": [
+        "connect backup list"
+      ],
+      "related": [
+        "database check",
+        "reset"
+      ]
+    },
+    {
+      "name": "backup verify",
+      "group": "backup",
+      "description": "Consistent SQLite backup management: verify.",
+      "syntax": "connect backup verify <id>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/backup.html#verify",
+      "examples": [
+        "connect backup verify"
+      ],
+      "related": [
+        "database check",
+        "reset"
+      ]
+    },
+    {
+      "name": "backup restore",
+      "group": "backup",
+      "description": "Consistent SQLite backup management: restore.",
+      "syntax": "connect backup restore <id>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/backup.html#restore",
+      "examples": [
+        "connect backup restore"
+      ],
+      "related": [
+        "database check",
+        "reset"
+      ]
+    },
+    {
+      "name": "backup delete",
+      "group": "backup",
+      "description": "Consistent SQLite backup management: delete.",
+      "syntax": "connect backup delete <id>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/backup.html#delete",
+      "examples": [
+        "connect backup delete"
+      ],
+      "related": [
+        "database check",
+        "reset"
+      ]
+    },
+    {
+      "name": "diagnostics network",
+      "group": "diagnostics",
+      "description": "Network and system diagnostics: network.",
+      "syntax": "connect diagnostics network [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/diagnostics.html#network",
+      "examples": [
+        "connect diagnostics network"
+      ],
+      "related": [
+        "doctor",
+        "dns lookup"
+      ]
+    },
+    {
+      "name": "diagnostics dns",
+      "group": "diagnostics",
+      "description": "Network and system diagnostics: dns.",
+      "syntax": "connect diagnostics dns [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/diagnostics.html#dns",
+      "examples": [
+        "connect diagnostics dns"
+      ],
+      "related": [
+        "doctor",
+        "dns lookup"
+      ]
+    },
+    {
+      "name": "diagnostics http",
+      "group": "diagnostics",
+      "description": "Network and system diagnostics: http.",
+      "syntax": "connect diagnostics http [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/diagnostics.html#http",
+      "examples": [
+        "connect diagnostics http"
+      ],
+      "related": [
+        "doctor",
+        "dns lookup"
+      ]
+    },
+    {
+      "name": "diagnostics tcp",
+      "group": "diagnostics",
+      "description": "Network and system diagnostics: tcp.",
+      "syntax": "connect diagnostics tcp [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/diagnostics.html#tcp",
+      "examples": [
+        "connect diagnostics tcp"
+      ],
+      "related": [
+        "doctor",
+        "dns lookup"
+      ]
+    },
+    {
+      "name": "diagnostics tls",
+      "group": "diagnostics",
+      "description": "Network and system diagnostics: tls.",
+      "syntax": "connect diagnostics tls [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/diagnostics.html#tls",
+      "examples": [
+        "connect diagnostics tls"
+      ],
+      "related": [
+        "doctor",
+        "dns lookup"
+      ]
+    },
+    {
+      "name": "diagnostics export",
+      "group": "diagnostics",
+      "description": "Network and system diagnostics: export.",
+      "syntax": "connect diagnostics export [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/diagnostics.html#export",
+      "examples": [
+        "connect diagnostics export"
+      ],
+      "related": [
+        "doctor",
+        "dns lookup"
+      ]
+    },
+    {
+      "name": "github status",
+      "group": "github",
+      "description": "GitHub repository management: status.",
+      "syntax": "connect github status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#status",
+      "examples": [
+        "connect github status"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github auth",
+      "group": "github",
+      "description": "GitHub repository management: auth.",
+      "syntax": "connect github auth",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#auth",
+      "examples": [
+        "connect github auth"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github info",
+      "group": "github",
+      "description": "GitHub repository management: info.",
+      "syntax": "connect github info",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#info",
+      "examples": [
+        "connect github info"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github sync",
+      "group": "github",
+      "description": "GitHub repository management: sync.",
+      "syntax": "connect github sync",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#sync",
+      "examples": [
+        "connect github sync"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github pull",
+      "group": "github",
+      "description": "GitHub repository management: pull.",
+      "syntax": "connect github pull",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#pull",
+      "examples": [
+        "connect github pull"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github push",
+      "group": "github",
+      "description": "GitHub repository management: push.",
+      "syntax": "connect github push",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#push",
+      "examples": [
+        "connect github push"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github branches",
+      "group": "github",
+      "description": "GitHub repository management: branches.",
+      "syntax": "connect github branches",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#branches",
+      "examples": [
+        "connect github branches"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github tags",
+      "group": "github",
+      "description": "GitHub repository management: tags.",
+      "syntax": "connect github tags",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#tags",
+      "examples": [
+        "connect github tags"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github releases",
+      "group": "github",
+      "description": "GitHub repository management: releases.",
+      "syntax": "connect github releases",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#releases",
+      "examples": [
+        "connect github releases"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "github doctor",
+      "group": "github",
+      "description": "GitHub repository management: doctor.",
+      "syntax": "connect github doctor",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/github.html#doctor",
+      "examples": [
+        "connect github doctor"
+      ],
+      "related": [
+        "release check",
+        "docs deployment"
+      ]
+    },
+    {
+      "name": "release",
+      "group": "release",
+      "description": "Run automated decimal-rollover release workflow (use --dry-run to preview).",
+      "syntax": "connect release [--dry-run] [--patch|--minor|--major|--version <ver>] [--stable|--alpha|--beta|--rc]",
+      "options": [
+        {
+          "flag": "--dry-run",
+          "description": "Preview release plan without mutating files"
+        },
+        {
+          "flag": "--patch / --minor / --major",
+          "description": "Explicit decimal rollover bump"
+        },
+        {
+          "flag": "--version <ver>",
+          "description": "Explicit release version"
+        },
+        {
+          "flag": "--stable / --alpha / --beta / --rc",
+          "description": "Release channel"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html",
+      "examples": [
+        "connect release --dry-run",
+        "connect release --alpha --dry-run"
+      ],
+      "related": [
+        "release check",
+        "release next",
+        "github status"
+      ]
+    },
+    {
+      "name": "release check",
+      "group": "release",
+      "description": "Release management: check.",
+      "syntax": "connect release check",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#check",
+      "examples": [
+        "connect release check"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release current",
+      "group": "release",
+      "description": "Release management: current.",
+      "syntax": "connect release current",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#current",
+      "examples": [
+        "connect release current"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release next",
+      "group": "release",
+      "description": "Release management: next.",
+      "syntax": "connect release next",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#next",
+      "examples": [
+        "connect release next"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release status",
+      "group": "release",
+      "description": "Release management: status.",
+      "syntax": "connect release status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#status",
+      "examples": [
+        "connect release status"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release history",
+      "group": "release",
+      "description": "Release management: history.",
+      "syntax": "connect release history",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#history",
+      "examples": [
+        "connect release history"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release notes",
+      "group": "release",
+      "description": "Release management: notes.",
+      "syntax": "connect release notes",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#notes",
+      "examples": [
+        "connect release notes"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release resume",
+      "group": "release",
+      "description": "Release management: resume.",
+      "syntax": "connect release resume",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#resume",
+      "examples": [
+        "connect release resume"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "release doctor",
+      "group": "release",
+      "description": "Release management: doctor.",
+      "syntax": "connect release doctor",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/release.html#doctor",
+      "examples": [
+        "connect release doctor"
+      ],
+      "related": [
+        "release",
+        "github status"
+      ]
+    },
+    {
+      "name": "docs",
+      "group": "documentation",
+      "description": "Open or display the HostQubix Connect documentation website URL.",
+      "syntax": "connect docs",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html",
+      "examples": [
+        "connect docs",
+        "connect docs open installation"
+      ],
+      "related": [
+        "docs search",
+        "docs command"
+      ]
+    },
+    {
+      "name": "docs open",
+      "group": "documentation",
+      "description": "End-user documentation helper: open.",
+      "syntax": "connect docs open [page]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#open",
+      "examples": [
+        "connect docs open"
+      ],
+      "related": [
+        "docs",
+        "help"
+      ]
+    },
+    {
+      "name": "docs search",
+      "group": "documentation",
+      "description": "End-user documentation helper: search.",
+      "syntax": "connect docs search \"<query>\"",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#search",
+      "examples": [
+        "connect docs search \"cloudflare tunnel\""
+      ],
+      "related": [
+        "docs",
+        "help"
+      ]
+    },
+    {
+      "name": "docs command",
+      "group": "documentation",
+      "description": "End-user documentation helper: command.",
+      "syntax": "connect docs command <name>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#command",
+      "examples": [
+        "connect docs command start"
+      ],
+      "related": [
+        "docs",
+        "help"
+      ]
+    },
+    {
+      "name": "docs version",
+      "group": "documentation",
+      "description": "End-user documentation helper: version.",
+      "syntax": "connect docs version",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#version",
+      "examples": [
+        "connect docs version"
+      ],
+      "related": [
+        "docs",
+        "help"
+      ]
+    },
+    {
+      "name": "docs offline",
+      "group": "documentation",
+      "description": "End-user documentation helper: offline.",
+      "syntax": "connect docs offline",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#offline",
+      "examples": [
+        "connect docs offline"
+      ],
+      "related": [
+        "docs",
+        "help"
+      ]
+    },
+    {
+      "name": "docs status",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: status.",
+      "syntax": "connect docs status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#status",
+      "examples": [
+        "connect docs status"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs init",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: init.",
+      "syntax": "connect docs init",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#init",
+      "examples": [
+        "connect docs init"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs generate",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: generate.",
+      "syntax": "connect docs generate",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#generate",
+      "examples": [
+        "connect docs generate"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs screenshots",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: screenshots.",
+      "syntax": "connect docs screenshots",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#screenshots",
+      "examples": [
+        "connect docs screenshots"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs validate",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: validate.",
+      "syntax": "connect docs validate",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#validate",
+      "examples": [
+        "connect docs validate"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs build",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: build.",
+      "syntax": "connect docs build",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#build",
+      "examples": [
+        "connect docs build"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs serve",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: serve.",
+      "syntax": "connect docs serve",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#serve",
+      "examples": [
+        "connect docs serve"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs preview",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: preview.",
+      "syntax": "connect docs preview",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#preview",
+      "examples": [
+        "connect docs preview"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs clean",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: clean.",
+      "syntax": "connect docs clean",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#clean",
+      "examples": [
+        "connect docs clean"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs sync",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: sync.",
+      "syntax": "connect docs sync",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#sync",
+      "examples": [
+        "connect docs sync"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs deploy",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: deploy.",
+      "syntax": "connect docs deploy",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#deploy",
+      "examples": [
+        "connect docs deploy"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs deployment",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: deployment.",
+      "syntax": "connect docs deployment",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#deployment",
+      "examples": [
+        "connect docs deployment"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs doctor",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: doctor.",
+      "syntax": "connect docs doctor",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#doctor",
+      "examples": [
+        "connect docs doctor"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    },
+    {
+      "name": "docs export",
+      "group": "documentation",
+      "description": "Maintainer documentation pipeline: export.",
+      "syntax": "connect docs export",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "maintainer",
+      "maintainerOnly": true,
+      "jsonSupport": true,
+      "docsPath": "cli/documentation.html#export",
+      "examples": [
+        "connect docs export"
+      ],
+      "related": [
+        "docs status",
+        "release check"
+      ]
+    }
+  ]
+}
