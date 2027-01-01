@@ -1,5 +1,5 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "ports": {
     "web": 3080,
     "gateway": 9080,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.4 (2027-01-01)
+
+### Documentation
+- docs: add captured Playwright onboarding screenshots (dark & light) (fd713d3)
+
 ## 1.4.3 (2027-01-01)
 
 ### Fixed

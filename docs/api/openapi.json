@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HostQubix Connect Local Management API",
-    "version": "1.4.3",
+    "version": "1.4.4",
     "description": "Local loopback REST API exposed by connect-web (127.0.0.1:3080). Do not expose management APIs through public tunnels."
   },
   "servers": [

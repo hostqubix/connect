@@ -1,6 +1,6 @@
 {
   "name": "@hostqubix/connect",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "private": false,
   "description": "HostQubix Connect — the all-in-one local development control center.",
   "homepage": "https://hostqubix.github.io/connect/",
