@@ -1,6 +1,6 @@
 {
   "name": "connect",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Connect — local-first development, Cloudflare Tunnel management, health monitoring, and HTTP traffic inspection application.",
   "engines": {

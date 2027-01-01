@@ -432,7 +432,10 @@ export function createGatewayServer(options: {
     if (rules.length === 0) return { allowed: true };
 
     for (const rule of rules) {
-      if (rule.protectionType === 'rate_limit' && rule.rateLimitPerMinute) {
+      if (rule.protectionType === 'rate_limit') {
+        if (!rule.rateLimitPerMinute || rule.rateLimitPerMinute < 1) {
+          return { allowed: false, status: 500, message: 'Protection rule misconfigured: invalid rate limit.' };
+        }
         const key = `${hostname}:${clientIp}`;
         const now = Date.now();
         pruneRateBuckets(now);
@@ -446,11 +449,23 @@ export function createGatewayServer(options: {
           }
         }
       } else if (rule.protectionType === 'ip_allowlist') {
-        const allowedIps = JSON.parse(rule.ipAllowlistJson || '[]') as string[];
-        if (allowedIps.length > 0 && !allowedIps.includes(clientIp)) {
+        let allowedIps: string[];
+        try {
+          const parsed = JSON.parse(rule.ipAllowlistJson || '[]');
+          if (!Array.isArray(parsed)) throw new Error('IP allowlist must be an array.');
+          allowedIps = parsed.map((ip) => String(ip).trim()).filter(Boolean);
+        } catch {
+          return { allowed: false, status: 500, message: 'Protection rule misconfigured: malformed IP allowlist.' };
+        }
+        // Fail closed when an enabled allowlist rule has no valid entries
+        if (allowedIps.length === 0 || !allowedIps.includes(clientIp)) {
           return { allowed: false, status: 403, message: 'Client IP is not allowed.' };
         }
-      } else if (rule.protectionType === 'basic_auth' && rule.username && rule.passwordHash) {
+      } else if (rule.protectionType === 'basic_auth') {
+        // Fail closed when Basic Auth rule lacks credentials
+        if (!rule.username || !rule.passwordHash) {
+          return { allowed: false, status: 500, message: 'Protection rule misconfigured: missing Basic Auth credentials.' };
+        }
         const auth = req.headers.authorization || '';
         if (!auth.startsWith('Basic ')) {
           return {
@@ -497,6 +512,9 @@ export function createGatewayServer(options: {
           .set({ usedCount: link.usedCount + 1 })
           .where(eq(temporaryAccessLinks.id, link.id))
           .run();
+      } else {
+        // Fail closed for any unknown/unsupported protection rule type
+        return { allowed: false, status: 403, message: 'Unsupported endpoint protection rule.' };
       }
     }
 

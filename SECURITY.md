@@ -1,5 +1,11 @@
 # Connect — Security Policy & Architecture
 
+## v1.4.0 Security Additions
+
+- **Fail-closed gateway protection rules:** Enabled rules with missing credentials (`basic_auth`), empty/malformed IP allowlists (`ip_allowlist`), invalid rate limits (`rate_limit`), or unknown rule types now return `403`/`500` rather than failing open.
+- **Strict Cloudflare API response validation:** Malformed/truncated HTTP `200` responses throw `MALFORMED_RESPONSE`, and non-array list results throw `INVALID_LIST_RESPONSE` instead of silently returning empty collections.
+- **Complete 2FA management API & UI (`/api/auth/2fa`):** Password-gated TOTP enrollment (QR + secret), 6-digit verification, single-use recovery code generation/regeneration, and password-protected disable.
+
 ## v1.3.0 Security Hardening Summary
 
 - **Reverse proxy isolation:** Incoming request targets must be origin-form (`validateOriginRequestTarget`); absolute-form/protocol-relative/CRLF/backslash targets are rejected with HTTP `400`. Configured origin protocol/host/port are enforced strictly and cloud metadata IPs are blocked.

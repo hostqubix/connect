@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0 — Fail-Closed Protections, 2FA UI/API, Traffic Inspection Routing & Analytical Dashboard
+
+- **Fail-closed gateway protections ([proxy.ts](src/server/gateway/proxy.ts)):** Enabled protection rules that are incomplete, malformed, empty, or unknown (`basic_auth` missing credentials, empty/invalid `ip_allowlist`, invalid `rate_limit`, unsupported `protectionType`) now fail closed (`403`/`500`) instead of falling through.
+- **Strict Cloudflare response validation ([client.ts](src/server/cloudflare/client.ts)):** Rejects malformed/truncated HTTP `200` responses (`MALFORMED_RESPONSE`) and non-array list results (`INVALID_LIST_RESPONSE`) instead of treating them as empty success collections.
+- **Complete Two-Factor Authentication workflow ([2fa/route.ts](src/app/api/auth/2fa/route.ts), [settings/page.tsx](src/app/(dashboard)/settings/page.tsx)):** Added full TOTP enrollment with QR code + manual secret, 6-digit verification, single-use recovery code generation/regeneration, and password-protected disable UI.
+- **Enable Traffic Inspection per tunnel hostname ([tunnels/[id]/route.ts](src/app/api/cloudflare/tunnels/[id]/route.ts), [tunnels/[id]/page.tsx](src/app/(dashboard)/cloudflare/tunnels/[id]/page.tsx)):** Added explicit one-click toggle routing `Internet → Cloudflare → cloudflared → Connect Gateway → Local Application` with loop prevention, automatic `gateway_routes` management, version snapshots, and clean restoration of the original origin when disabled. Never silently reroutes existing tunnels.
+- **Dedicated Tunnel Detail page (`/cloudflare/tunnels/[id]`):** Live deployment stage checklist (7 stages), per-tunnel Recharts request volume chart, P50/P95/P99 latency metrics, connector controls & logs, Traffic Inspection toggles, and config history.
+- **Redesigned Analytical Overview Dashboard ([overview/route.ts](src/app/api/dashboard/overview/route.ts), [page.tsx](src/app/(dashboard)/page.tsx)):** Real SQLite aggregations powering Recharts Traffic Overview area chart, HTTP Response Status donut chart, Cloudflare API Activity stacked bar chart, Traffic by Tunnel bar chart, Storage Breakdown progress bars, active incidents banner, `1h`/`24h`/`7d`/`30d` time-range selector, auto-refresh toggle, and truthful empty states.
+- **Upgraded Traffic Inspector Pro ([traffic/page.tsx](src/app/(dashboard)/traffic/page.tsx)):** Method & status filters, Pause/Resume/Clear live SSE controls with deduplication, JSON export, Copy cURL, tabbed detail viewer (`Overview` / `Headers` / `Payload`) with formatted JSON, stale-detail clearing on row switch, and state-changing replay confirmation `AlertDialog`.
+- **Reusable query-state components ([query-state.tsx](src/components/shared/query-state.tsx)):** Added `QueryErrorBanner` with retry, `ChartSkeleton`, `TableSkeleton`, and `DetailPanelSkeleton` so errors never masquerade as empty datasets.
+- **Security regression tests:** Added [v140-improvements.test.ts](tests/security/v140-improvements.test.ts) covering all fail-closed gateway protection rules and strict Cloudflare envelope/list validation.
+
 ## 1.3.0 — Security, Stability & Reliability Hardening
 
 - **Reverse proxy & SSRF hardening ([proxy.ts](src/server/gateway/proxy.ts), [validation.ts](src/server/security/validation.ts)):**

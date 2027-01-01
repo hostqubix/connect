@@ -747,14 +747,39 @@ export async function cloudflareRequest<T = unknown>(
         .where(eq(apiRequestLogs.id, logId))
         .run();
 
-      return (
-        parsed ?? {
-          success: true,
-          errors: [],
-          messages: [],
-          result: rawText as unknown as T,
-        }
-      );
+      // Strictly validate Cloudflare response envelope; never treat malformed/truncated responses as empty success
+      const hasValidEnvelope =
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        typeof parsed.success === 'boolean';
+
+      if (response.ok && (boundedBody.truncated || !hasValidEnvelope)) {
+        const errCode = boundedBody.truncated ? 'RESPONSE_TRUNCATED' : 'MALFORMED_RESPONSE';
+        const errMsg = boundedBody.truncated
+          ? 'Cloudflare API response exceeded the safety size limit and was truncated.'
+          : 'Cloudflare API returned a malformed or unexpected response envelope.';
+        db.update(apiRequestLogs)
+          .set({
+            responseStatus: response.status,
+            sanitizedResponseHeaders: JSON.stringify(redactHeaders(respHeaders)),
+            sanitizedResponseBody: serializedRespBody.text,
+            responseSizeBytes: respSizeBytes,
+            durationMs: totalDuration,
+            attemptCount: attemptsExecuted,
+            status: 'failed',
+            errorCode: errCode,
+            errorMessage: errMsg,
+            cloudflareRayId: rayId,
+            completedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(apiRequestLogs.id, logId))
+          .run();
+        throw new CloudflareApiError(errMsg, errCode, response.status, [], rayId, false, logId);
+      }
+
+      return parsed!;
     } catch (err) {
       if (err instanceof CloudflareApiError) {
         throw err;
@@ -834,7 +859,14 @@ export async function cloudflarePaginatedGet<T>(
       method: 'GET',
       query: { ...options.query, page, per_page: perPage },
     });
-    const batch = Array.isArray(res.result) ? res.result : [];
+    if (!Array.isArray(res.result)) {
+      throw new CloudflareApiError(
+        `Expected an array result from ${options.endpoint}, received ${typeof res.result}.`,
+        'INVALID_LIST_RESPONSE',
+        200,
+      );
+    }
+    const batch = res.result;
     all.push(...batch);
     const totalPages = res.result_info?.total_pages;
     if (totalPages !== undefined && page >= totalPages) break;

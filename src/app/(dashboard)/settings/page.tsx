@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Download, KeyRound, Lock, RotateCcw, Upload } from 'lucide-react';
+import { AlertTriangle, Download, KeyRound, Lock, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api-client';
 import { formatRelativeTime } from '@/lib/utils';
@@ -56,6 +56,80 @@ export default function SettingsPage() {
   const [resetPhrase, setResetPhrase] = useState('');
   const [includeBinaries, setIncludeBinaries] = useState(false);
   const [includeBackups, setIncludeBackups] = useState(false);
+
+  // 2FA state
+  const [twoFactorPassword, setTwoFactorPassword] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [totpQr, setTotpQr] = useState<string | null>(null);
+  const [totpSecret, setTotpSecret] = useState<string | null>(null);
+  const [newRecoveryCodes, setNewRecoveryCodes] = useState<string[] | null>(null);
+
+  const { data: twoFactorStatus, isLoading: twoFactorLoading } = useQuery({
+    queryKey: ['auth-2fa'],
+    queryFn: () =>
+      apiFetch<{ enabled: boolean; verifiedAt: string | null; pendingSetup: boolean }>('/api/auth/2fa'),
+  });
+
+  const begin2fa = useMutation({
+    mutationFn: () =>
+      apiFetch<{ secret: string; qrDataUrl: string }>('/api/auth/2fa', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'begin_setup', password: twoFactorPassword }),
+      }),
+    onSuccess: (res) => {
+      setTotpQr(res.qrDataUrl);
+      setTotpSecret(res.secret);
+      setTwoFactorPassword('');
+      toast.info('Scan the QR code with your authenticator app, then enter the 6-digit code.');
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
+
+  const confirm2fa = useMutation({
+    mutationFn: () =>
+      apiFetch<{ enabled: boolean; recoveryCodes: string[] }>('/api/auth/2fa', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'confirm_enable', code: twoFactorCode }),
+      }),
+    onSuccess: (res) => {
+      setTotpQr(null);
+      setTotpSecret(null);
+      setTwoFactorCode('');
+      setNewRecoveryCodes(res.recoveryCodes);
+      toast.success('Two-factor authentication enabled. Save your recovery codes.');
+      void qc.invalidateQueries({ queryKey: ['auth-2fa'] });
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
+
+  const disable2fa = useMutation({
+    mutationFn: () =>
+      apiFetch('/api/auth/2fa', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'disable', password: twoFactorPassword }),
+      }),
+    onSuccess: () => {
+      setTwoFactorPassword('');
+      setNewRecoveryCodes(null);
+      toast.success('Two-factor authentication disabled.');
+      void qc.invalidateQueries({ queryKey: ['auth-2fa'] });
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
+
+  const regenRecovery = useMutation({
+    mutationFn: () =>
+      apiFetch<{ recoveryCodes: string[] }>('/api/auth/2fa', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'regenerate_recovery', password: twoFactorPassword }),
+      }),
+    onSuccess: (res) => {
+      setTwoFactorPassword('');
+      setNewRecoveryCodes(res.recoveryCodes);
+      toast.success('Generated new single-use recovery codes.');
+    },
+    onError: (err) => toast.error((err as Error).message),
+  });
 
   const { data: sessionsData, isLoading: sessionsLoading } = useQuery({
     queryKey: ['auth-sessions'],
@@ -353,6 +427,130 @@ export default function SettingsPage() {
           >
             Update Password
           </Button>
+        </CardContent>
+      </Card>
+
+      {/* Two-Factor Authentication (TOTP) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" /> Two-Factor Authentication (TOTP)
+          </CardTitle>
+          <CardDescription>
+            Protect local sign-in with an RFC 6238 authenticator app and single-use recovery codes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 text-xs max-w-lg">
+          {twoFactorLoading ? (
+            <Skeleton className="h-8 w-36" />
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">Status:</span>
+              <StatusBadge status={twoFactorStatus?.enabled ? 'active' : 'inactive'} />
+            </div>
+          )}
+
+          {!twoFactorStatus?.enabled && !totpQr && (
+            <div className="space-y-2">
+              <Label htmlFor="tfaPassword">Current Password</Label>
+              <Input
+                id="tfaPassword"
+                type="password"
+                value={twoFactorPassword}
+                onChange={(e) => setTwoFactorPassword(e.target.value)}
+                placeholder="Confirm password to begin setup"
+              />
+              <Button
+                size="sm"
+                loading={begin2fa.isPending}
+                loadingText="Preparing…"
+                disabled={!twoFactorPassword}
+                onClick={() => begin2fa.mutate()}
+              >
+                Enable Two-Factor Auth
+              </Button>
+            </div>
+          )}
+
+          {totpQr && (
+            <div className="space-y-3 rounded-md border border-border p-4">
+              <div className="w-fit rounded-md border border-border bg-white p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={totpQr} alt="TOTP QR code" className="h-36 w-36" />
+              </div>
+              {totpSecret && (
+                <p className="font-mono text-[11px] break-all">
+                  Manual key: <span className="font-semibold">{totpSecret}</span>
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Input
+                  placeholder="6-digit code"
+                  value={twoFactorCode}
+                  onChange={(e) => setTwoFactorCode(e.target.value)}
+                  className="font-mono w-36"
+                  maxLength={6}
+                />
+                <Button
+                  size="sm"
+                  loading={confirm2fa.isPending}
+                  loadingText="Verifying…"
+                  disabled={twoFactorCode.trim().length < 6}
+                  onClick={() => confirm2fa.mutate()}
+                >
+                  Verify &amp; Activate
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {twoFactorStatus?.enabled && (
+            <div className="space-y-2">
+              <Label htmlFor="tfaManagePassword">Current Password</Label>
+              <Input
+                id="tfaManagePassword"
+                type="password"
+                value={twoFactorPassword}
+                onChange={(e) => setTwoFactorPassword(e.target.value)}
+                placeholder="Required to regenerate codes or disable"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={regenRecovery.isPending}
+                  loadingText="Generating…"
+                  disabled={!twoFactorPassword}
+                  onClick={() => regenRecovery.mutate()}
+                >
+                  Regenerate Recovery Codes
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  loading={disable2fa.isPending}
+                  loadingText="Disabling…"
+                  disabled={!twoFactorPassword}
+                  onClick={() => disable2fa.mutate()}
+                >
+                  Disable 2FA
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {newRecoveryCodes && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
+              <p className="font-medium text-amber-600 dark:text-amber-400">
+                Save these single-use recovery codes now — they will not be shown again:
+              </p>
+              <div className="grid grid-cols-2 gap-1 font-mono text-[11px]">
+                {newRecoveryCodes.map((code) => (
+                  <div key={code}>{code}</div>
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

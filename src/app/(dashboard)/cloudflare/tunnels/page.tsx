@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -372,7 +373,9 @@ export default function TunnelsPage() {
                 <CardHeader className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3">
                   <div className="min-w-0 space-y-1">
                     <CardTitle className="flex flex-wrap items-center gap-2">
-                      {t.name}
+                      <Link href={`/cloudflare/tunnels/${t.id}`} className="hover:text-primary hover:underline">
+                        {t.name}
+                      </Link>
                       <StatusBadge status={t.status} />
                       <span className="text-[11px] font-normal text-muted-foreground">connector:</span>
                       <StatusBadge status={conn?.status || 'unregistered'} />
