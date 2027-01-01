@@ -315,7 +315,7 @@ export const CLI_COMMANDS: CliCommandDef[] = [
     examples: ['connect update --check', 'connect update --channel beta --dry-run', 'connect update'],
     related: ['update status', 'update doctor'],
   },
-  ...(['settings', 'enable', 'disable', 'status', 'resume', 'doctor'] as const).map(
+  ...(['settings', 'enable', 'disable', 'status', 'resume', 'retry', 'cancel', 'rollback', 'history', 'logs', 'doctor'] as const).map(
     (sub): CliCommandDef => ({
       name: `update ${sub}`,
       group: 'updates',
@@ -329,6 +329,30 @@ export const CLI_COMMANDS: CliCommandDef[] = [
       related: ['update'],
     }),
   ),
+  {
+    name: 'check-update',
+    group: 'updates',
+    description: 'Alias for `connect update --check`.',
+    syntax: 'connect check-update',
+    platforms: ALL_PLATFORMS,
+    permissions: 'user',
+    jsonSupport: true,
+    docsPath: 'cli/updates.html',
+    examples: ['connect check-update'],
+    related: ['update'],
+  },
+  {
+    name: 'updates',
+    group: 'updates',
+    description: 'Display update status and available update management commands.',
+    syntax: 'connect updates',
+    platforms: ALL_PLATFORMS,
+    permissions: 'user',
+    jsonSupport: true,
+    docsPath: 'cli/updates.html',
+    examples: ['connect updates'],
+    related: ['update', 'update status'],
+  },
 
   // Queue
   ...(['status', 'list', 'failed', 'retry', 'cancel', 'pause', 'resume', 'purge'] as const).map(

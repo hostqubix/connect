@@ -2,7 +2,7 @@
 
 > Auto-generated from `src/cli/registry.ts`. Do not edit manually; run `connect docs generate --commands`.
 
-Total registered commands: **181**
+Total registered commands: **188**
 
 | Command | Group | Permissions | JSON | Description |
 |---|---|---|---|---|
@@ -41,7 +41,14 @@ Total registered commands: **181**
 | `connect update disable` | updates | user | Yes | Manage Connect application update disable. |
 | `connect update status` | updates | user | Yes | Manage Connect application update status. |
 | `connect update resume` | updates | user | Yes | Manage Connect application update resume. |
+| `connect update retry` | updates | user | Yes | Manage Connect application update retry. |
+| `connect update cancel` | updates | user | Yes | Manage Connect application update cancel. |
+| `connect update rollback` | updates | user | Yes | Manage Connect application update rollback. |
+| `connect update history` | updates | user | Yes | Manage Connect application update history. |
+| `connect update logs` | updates | user | Yes | Manage Connect application update logs. |
 | `connect update doctor` | updates | user | Yes | Manage Connect application update doctor. |
+| `connect check-update` | updates | user | Yes | Alias for `connect update --check`. |
+| `connect updates` | updates | user | Yes | Display update status and available update management commands. |
 | `connect queue status` | queue | user | Yes | SQLite persistent background queue: status. |
 | `connect queue list` | queue | user | Yes | SQLite persistent background queue: list. |
 | `connect queue failed` | queue | user | Yes | SQLite persistent background queue: failed. |

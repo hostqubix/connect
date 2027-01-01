@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { eq } from 'drizzle-orm';
 import { ensureDatabaseReady } from '@/server/database/migrate';
+import { APP_VERSION } from '@/config/constants';
 import {
   cloudflaredInstallations,
   cloudflaredServices,
@@ -149,7 +150,7 @@ export async function fetchLatestCloudflaredRelease(): Promise<{
   const res = await fetch(
     'https://api.github.com/repos/cloudflare/cloudflared/releases/latest',
     {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Connect/1.2' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': `HostQubix-Connect/${APP_VERSION}` },
       signal: AbortSignal.timeout(10000),
     },
   );

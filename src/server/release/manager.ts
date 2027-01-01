@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { discoverGitRepository, fetchRemoteTags } from '@/server/github/manager';
@@ -201,10 +202,33 @@ export function checkVersionConsistency(repoRoot: string = process.cwd()) {
     { source: 'package.json', version: canonical },
   ];
 
+  const lockPath = path.join(repoRoot, 'package-lock.json');
+  if (fs.existsSync(lockPath)) {
+    try {
+      const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as {
+        version?: string;
+        packages?: Record<string, { version?: string }>;
+      };
+      sources.push({ source: 'package-lock.json#version', version: lock.version ?? null });
+      sources.push({ source: 'package-lock.json#packages[""]', version: lock.packages?.['']?.version ?? null });
+    } catch {
+      sources.push({ source: 'package-lock.json', version: null, note: 'Unreadable JSON' });
+    }
+  }
+
   const constPath = path.join(repoRoot, 'src', 'config', 'constants.ts');
   if (fs.existsSync(constPath)) {
-    const m = fs.readFileSync(constPath, 'utf8').match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
-    sources.push({ source: 'src/config/constants.ts', version: m?.[1] ?? null });
+    const content = fs.readFileSync(constPath, 'utf8');
+    const hardcodedMatch = content.match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    if (hardcodedMatch) {
+      sources.push({
+        source: 'src/config/constants.ts',
+        version: hardcodedMatch[1] ?? null,
+        note: 'Hardcoded APP_VERSION detected (must use getInstalledVersion())',
+      });
+    } else if (/getInstalledVersion\s*\(/.test(content)) {
+      sources.push({ source: 'src/config/constants.ts', version: canonical, note: 'Dynamic getInstalledVersion()' });
+    }
   }
 
   const docsVerPath = path.join(repoRoot, 'docs', '.vitepress', 'generated', 'versions.json');
@@ -390,6 +414,186 @@ export function buildReleasePlan(options: {
     qualityGates,
     blockers,
   };
+}
+
+export function checkNpmVersionExists(packageName: string, version: string): boolean {
+  const res = spawnSync('npm', ['view', `${packageName}@${version}`, 'version'], {
+    encoding: 'utf8',
+    timeout: 10_000,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  return res.status === 0 && (res.stdout || '').trim() === version;
+}
+
+export function runCommandChecked(cmd: string, args: string[], cwd: string, timeoutMs = 240_000): void {
+  const res = spawnSync(cmd, args, {
+    cwd,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    stdio: 'inherit',
+  });
+  if (res.error) throw res.error;
+  if (res.status !== 0) {
+    throw new Error(`Command failed (${res.status}): ${cmd} ${args.join(' ')}`);
+  }
+}
+
+export function executeRelease(options: {
+  repoRoot?: string;
+  channel?: ReleaseChannel;
+  bump?: BumpType;
+  explicitVersion?: string;
+  noPush?: boolean;
+} = {}): ReleaseState {
+  const repoRoot = options.repoRoot || process.cwd();
+  const cfg = loadReleaseConfig(repoRoot);
+  const plan = buildReleasePlan(options);
+
+  if (plan.blockers.length > 0) {
+    throw new Error(`Release blocked:\n- ${plan.blockers.join('\n- ')}`);
+  }
+
+  if (checkNpmVersionExists(cfg.npm.packageName, plan.nextVersion)) {
+    throw new Error(`npm version ${cfg.npm.packageName}@${plan.nextVersion} already exists on the registry.`);
+  }
+
+  const now = new Date().toISOString();
+  const state: ReleaseState = {
+    phase: 'PREFLIGHT_COMPLETE',
+    previousVersion: plan.currentVersion,
+    targetVersion: plan.nextVersion,
+    tag: plan.tag,
+    channel: plan.channel,
+    distTag: plan.distTag,
+    destinations: {
+      github: 'pending',
+      npm: 'pending',
+      docs: 'pending',
+    },
+    startedAt: now,
+    updatedAt: now,
+    error: null,
+  };
+  writeReleaseState(state);
+
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+  try {
+    // 1. Update package.json & package-lock.json
+    const pkgPath = path.join(repoRoot, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as Record<string, unknown>;
+    pkg.version = plan.nextVersion;
+    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+    const lockPath = path.join(repoRoot, 'package-lock.json');
+    if (fs.existsSync(lockPath)) {
+      const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as {
+        version?: string;
+        packages?: Record<string, { version?: string }>;
+      };
+      lock.version = plan.nextVersion;
+      if (lock.packages?.['']) lock.packages[''].version = plan.nextVersion;
+      fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    }
+
+    // 2. Update CHANGELOG.md
+    const changelogPath = path.join(repoRoot, 'CHANGELOG.md');
+    if (fs.existsSync(changelogPath)) {
+      const existing = fs.readFileSync(changelogPath, 'utf8');
+      const updated = existing.startsWith('# Changelog')
+        ? existing.replace(/^# Changelog\r?\n+/, `# Changelog\n\n${plan.changelogPreview}\n\n`)
+        : `# Changelog\n\n${plan.changelogPreview}\n\n${existing}`;
+      fs.writeFileSync(changelogPath, updated);
+    }
+
+    state.phase = 'VERSION_UPDATED';
+    state.updatedAt = new Date().toISOString();
+    writeReleaseState(state);
+
+    // 3. Build production app + CLI FIRST so newly compiled dist/cli/index.js reads the bumped version
+    runCommandChecked(npmCmd, ['run', 'typecheck'], repoRoot);
+    runCommandChecked(npmCmd, ['run', 'lint'], repoRoot);
+    runCommandChecked(npmCmd, ['test'], repoRoot);
+    runCommandChecked(npmCmd, ['run', 'build'], repoRoot);
+
+    // 4. Regenerate, validate, and build docs
+    const cliEntry = path.join(repoRoot, 'dist', 'cli', 'index.js');
+    runCommandChecked(process.execPath, [cliEntry, 'docs', 'generate', '--all'], repoRoot);
+    runCommandChecked(process.execPath, [cliEntry, 'docs', 'validate', '--strict'], repoRoot);
+    runCommandChecked(process.execPath, [cliEntry, 'docs', 'build', '--strict'], repoRoot);
+
+    state.phase = 'DOCS_VALIDATED';
+    state.updatedAt = new Date().toISOString();
+    writeReleaseState(state);
+
+    // 5. Verify exact compiled CLI version and isolated tarball install (with spaces in path)
+    const compiledVer = spawnSync(process.execPath, [cliEntry, '--version'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+    if ((compiledVer.stdout || '').trim() !== plan.nextVersion) {
+      throw new Error(
+        `Compiled CLI version mismatch: expected ${plan.nextVersion}, got ${(compiledVer.stdout || '').trim()}`,
+      );
+    }
+
+    const tmpCheck = fs.mkdtempSync(path.join(os.tmpdir(), 'connect release verify '));
+    try {
+      runCommandChecked(npmCmd, ['pack', '--pack-destination', tmpCheck], repoRoot);
+      const tgzName = `hostqubix-connect-${plan.nextVersion}.tgz`;
+      const tgzPath = path.join(tmpCheck, tgzName);
+      if (!fs.existsSync(tgzPath)) {
+        throw new Error(`Expected packed tarball not found at ${tgzPath}`);
+      }
+      runCommandChecked(npmCmd, ['init', '-y'], tmpCheck);
+      runCommandChecked(npmCmd, ['install', '--no-audit', '--no-fund', tgzPath], tmpCheck);
+      const installedCli = path.join(tmpCheck, 'node_modules', '@hostqubix', 'connect', 'dist', 'cli', 'index.js');
+      const tarVer = spawnSync(process.execPath, [installedCli, '--version'], {
+        cwd: tmpCheck,
+        encoding: 'utf8',
+        timeout: 15_000,
+      });
+      if (tarVer.status !== 0 || (tarVer.stdout || '').trim() !== plan.nextVersion) {
+        throw new Error(
+          `Tarball CLI version mismatch: expected ${plan.nextVersion}, got ${(tarVer.stdout || '').trim()}`,
+        );
+      }
+    } finally {
+      fs.rmSync(tmpCheck, { recursive: true, force: true });
+    }
+
+    state.phase = 'VALIDATION_COMPLETE';
+    state.updatedAt = new Date().toISOString();
+    writeReleaseState(state);
+
+    // 6. Commit & annotated tag
+    runCommandChecked('git', ['add', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'docs/'], repoRoot);
+    runCommandChecked('git', ['commit', '-m', plan.commitMessage], repoRoot);
+    state.phase = 'COMMITTED';
+    writeReleaseState(state);
+
+    runCommandChecked('git', ['tag', '-a', plan.tag, '-m', plan.releaseTitle], repoRoot);
+    state.phase = 'TAGGED';
+    writeReleaseState(state);
+
+    // 7. Push commit & tag (triggers GitHub Actions OIDC npm publish & GitHub Pages)
+    if (!options.noPush) {
+      runCommandChecked('git', ['push', cfg.repository.remote, cfg.repository.defaultBranch], repoRoot);
+      runCommandChecked('git', ['push', cfg.repository.remote, plan.tag], repoRoot);
+      state.phase = 'NPM_PUBLICATION_PENDING';
+      state.updatedAt = new Date().toISOString();
+      writeReleaseState(state);
+    }
+
+    return state;
+  } catch (err) {
+    state.phase = 'FAILED';
+    state.error = (err as Error).message;
+    state.updatedAt = new Date().toISOString();
+    writeReleaseState(state);
+    throw err;
+  }
 }
 
 export function runReleaseDoctor(repoRoot: string = process.cwd()): Array<{

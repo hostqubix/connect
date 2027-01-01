@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "globalOptions": [
     {
       "flag": "--help, -h",
@@ -1032,6 +1032,106 @@
       ]
     },
     {
+      "name": "update retry",
+      "group": "updates",
+      "description": "Manage Connect application update retry.",
+      "syntax": "connect update retry",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#retry",
+      "examples": [
+        "connect update retry"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update cancel",
+      "group": "updates",
+      "description": "Manage Connect application update cancel.",
+      "syntax": "connect update cancel",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#cancel",
+      "examples": [
+        "connect update cancel"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update rollback",
+      "group": "updates",
+      "description": "Manage Connect application update rollback.",
+      "syntax": "connect update rollback",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#rollback",
+      "examples": [
+        "connect update rollback"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update history",
+      "group": "updates",
+      "description": "Manage Connect application update history.",
+      "syntax": "connect update history",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#history",
+      "examples": [
+        "connect update history"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "update logs",
+      "group": "updates",
+      "description": "Manage Connect application update logs.",
+      "syntax": "connect update logs",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html#logs",
+      "examples": [
+        "connect update logs"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
       "name": "update doctor",
       "group": "updates",
       "description": "Manage Connect application update doctor.",
@@ -1049,6 +1149,47 @@
       ],
       "related": [
         "update"
+      ]
+    },
+    {
+      "name": "check-update",
+      "group": "updates",
+      "description": "Alias for `connect update --check`.",
+      "syntax": "connect check-update",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html",
+      "examples": [
+        "connect check-update"
+      ],
+      "related": [
+        "update"
+      ]
+    },
+    {
+      "name": "updates",
+      "group": "updates",
+      "description": "Display update status and available update management commands.",
+      "syntax": "connect updates",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/updates.html",
+      "examples": [
+        "connect updates"
+      ],
+      "related": [
+        "update",
+        "update status"
       ]
     },
     {

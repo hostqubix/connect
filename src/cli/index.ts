@@ -41,6 +41,7 @@ import { detectPlatformCapabilities } from '@/server/platforms';
 import {
   buildReleasePlan,
   checkVersionConsistency,
+  executeRelease,
   getCanonicalPackageVersion,
   readReleaseState,
   runReleaseDoctor,
@@ -65,9 +66,12 @@ import {
 import { ensureAppDirectories, getAppPaths } from '@/server/storage/paths';
 import { performFactoryReset } from '@/server/system/reset';
 import {
+  cancelActiveUpdate,
   checkForUpdates,
+  getUpdateLogPath,
   loadUpdateSettings,
   performUpdate,
+  readUpdateHistory,
   readUpdateState,
   runUpdateDoctor,
   saveUpdateSettings,
@@ -563,10 +567,40 @@ async function main() {
     }
   }
 
+  // UPDATE ALIASES
+  if (cmd === 'check-update') {
+    const ch = typeof flags.channel === 'string' ? (flags.channel as UpdateChannel) : undefined;
+    const r = await checkForUpdates({ channel: ch });
+    printOutput(r, r.message, flags);
+    if (!r.checkedLive) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === 'updates') {
+    const state = readUpdateState();
+    const settings = loadUpdateSettings();
+    const data = {
+      installedVersion: APP_VERSION,
+      settings,
+      lastState: state ?? { phase: 'IDLE' },
+      commands: ['connect update', 'connect update --check', 'connect update status', 'connect update history', 'connect update doctor'],
+    };
+    const text = [
+      `HostQubix Connect Updates (installed: ${APP_VERSION})`,
+      `  Policy:     ${settings.policy} (channel: ${settings.channel})`,
+      `  Last state: ${state ? `${state.phase} (${state.fromVersion} -> ${state.targetVersion ?? 'n/a'})` : 'IDLE'}`,
+      '',
+      'Commands: connect update, connect update --check, connect update status, connect update history, connect update doctor',
+    ].join('\n');
+    printOutput(data, text, flags);
+    return;
+  }
+
   // UPDATE
   if (cmd === 'update') {
     if (sub === 'settings') {
-      printOutput(loadUpdateSettings(), JSON.stringify(loadUpdateSettings(), null, 2), flags);
+      const s = loadUpdateSettings();
+      printOutput(s, JSON.stringify(s, null, 2), flags);
       return;
     }
     if (sub === 'enable' || sub === 'disable') {
@@ -578,18 +612,86 @@ async function main() {
     }
     if (sub === 'status') {
       const state = readUpdateState();
-      printOutput(state ?? { phase: 'IDLE' }, state ? `Update state: ${state.phase} (${state.fromVersion} -> ${state.targetVersion})` : 'No update state recorded.', flags);
+      if (!state) {
+        printOutput({ phase: 'IDLE', installedVersion: APP_VERSION }, `No update state recorded. Installed version: ${APP_VERSION}`, flags);
+        return;
+      }
+      const lines = [
+        `Update ID:         ${state.updateId}`,
+        `Phase:             ${state.phase} (${state.progressPercent}%)`,
+        `From version:      ${state.fromVersion}`,
+        `Target version:    ${state.targetVersion ?? 'n/a'}`,
+        `Installed version: ${state.installedVersion ?? APP_VERSION}`,
+        ...(state.backupPath ? [`Backup path:       ${state.backupPath}`] : []),
+        ...(state.verification ? [`Verified CLI:      ${state.verification.cliVersion ?? 'n/a'} (${state.verification.cliEntrypoint ?? 'n/a'})`] : []),
+        ...(state.verification?.shadowedWarning ? [`WARNING:           ${state.verification.shadowedWarning}`] : []),
+        ...(state.error ? [`Error:             ${state.error}`] : []),
+        ...(state.recoveryInstructions ? [`Recovery:          ${state.recoveryInstructions}`] : []),
+      ];
+      printOutput(state, lines.join('\n'), flags);
+      return;
+    }
+    if (sub === 'history') {
+      const history = readUpdateHistory();
+      printOutput(
+        { history },
+        history.length === 0
+          ? 'No update history recorded.'
+          : history.map((h) => `- ${h.startedAt}  ${h.phase.padEnd(11)} ${h.fromVersion} -> ${h.targetVersion ?? 'n/a'}`).join('\n'),
+        flags,
+      );
+      return;
+    }
+    if (sub === 'logs') {
+      const logFile = getUpdateLogPath();
+      if (!fs.existsSync(logFile)) {
+        process.stdout.write(`No updater logs found at ${logFile}\n`);
+        return;
+      }
+      const lines = fs.readFileSync(logFile, 'utf8').split(/\r?\n/);
+      process.stdout.write(`${lines.slice(-100).join('\n')}\n`);
+      return;
+    }
+    if (sub === 'cancel') {
+      const r = cancelActiveUpdate();
+      printOutput(r, r.message, flags);
+      return;
+    }
+    if (sub === 'rollback') {
+      const state = readUpdateState();
+      if (!state?.fromVersion || state.fromVersion === APP_VERSION) {
+        printOutput({ ok: false, message: 'No previous version available to roll back to.' }, 'No previous version recorded for rollback.', flags);
+        return;
+      }
+      const ok = await confirmAction(`Roll back @hostqubix/connect from ${APP_VERSION} to ${state.fromVersion}?`, Boolean(flags.yes));
+      if (!ok) return;
+      const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '-g', `@hostqubix/connect@${state.fromVersion}`], { stdio: 'inherit' });
+      process.exitCode = r.status ?? 1;
+      return;
+    }
+    if (sub === 'resume' || sub === 'retry') {
+      const state = readUpdateState();
+      if (!state?.targetVersion) {
+        printOutput({ ok: false, message: 'No interrupted or failed update to retry.' }, 'No interrupted or failed update to retry.', flags);
+        return;
+      }
+      cancelActiveUpdate();
+      const r = await performUpdate({ targetVersion: state.targetVersion, channel: state.channel });
+      printOutput(r, r.message, flags);
+      if (!r.ok) process.exitCode = 1;
       return;
     }
     if (sub === 'doctor') {
       const checks = runUpdateDoctor();
       printOutput({ checks }, checks.map((c) => `${statusTag(c.status)} ${c.check.padEnd(20)} ${c.message}`).join('\n'), flags);
+      if (checks.some((c) => c.status === 'ERROR')) process.exitCode = 3;
       return;
     }
     if (flags.check) {
       const ch = typeof flags.channel === 'string' ? (flags.channel as UpdateChannel) : undefined;
       const r = await checkForUpdates({ channel: ch });
       printOutput(r, r.message, flags);
+      if (!r.checkedLive) process.exitCode = 1;
       return;
     }
     const ch = typeof flags.channel === 'string' ? (flags.channel as UpdateChannel) : undefined;
@@ -742,7 +844,7 @@ async function main() {
       printOutput({ changelog: plan.changelogPreview }, plan.changelogPreview, flags);
       return;
     }
-    // Default `connect release` — always preview plan; never publish silently
+    // Default `connect release`: preview plan, and execute only on confirmation or --yes (never on --dry-run)
     const plan = buildReleasePlan({ channel, bump, explicitVersion });
     const summary = [
       `HostQubix Connect Release Plan${flags['dry-run'] ? ' (DRY RUN)' : ''}`,
@@ -762,11 +864,32 @@ async function main() {
       ...plan.qualityGates.map((g) => `  ${statusTag(g.status)} ${g.gate.padEnd(22)} ${g.detail}`),
       ...(plan.blockers.length > 0 ? ['', 'Blockers:', ...plan.blockers.map((b) => `  - ${b}`)] : []),
       '',
-      flags['dry-run']
-        ? 'Dry run complete. No files were mutated.'
-        : 'Production release/publishing requires explicit maintainer execution and CI OIDC authorization.',
     ].join('\n');
-    printOutput(plan, summary, flags);
+
+    if (flags['dry-run']) {
+      printOutput(plan, `${summary}Dry run complete. No files were mutated.`, flags);
+      return;
+    }
+
+    if (plan.blockers.length > 0) {
+      printOutput(plan, `${summary}Release blocked by the issues above.`, flags);
+      process.exitCode = 3;
+      return;
+    }
+
+    if (!flags.yes && !process.stdin.isTTY) {
+      printOutput(plan, `${summary}Pass --yes to execute this release non-interactively.`, flags);
+      return;
+    }
+
+    process.stdout.write(`${summary}\n`);
+    const ok = await confirmAction(`Execute release ${plan.tag} and push to GitHub?`, Boolean(flags.yes));
+    if (!ok) {
+      process.stdout.write('Release cancelled.\n');
+      return;
+    }
+    const finalState = executeRelease({ channel, bump, explicitVersion });
+    printOutput(finalState, `Release ${finalState.tag} pushed (${finalState.phase}). Monitor GitHub Actions for npm publishing.`, flags);
     return;
   }
 

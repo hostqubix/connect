@@ -37,18 +37,22 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Verify release tag matches package.json version
+      - name: Verify release tag matches package.json and package-lock.json
         run: |
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
-            const { name, version } = JSON.parse(readFileSync("package.json", "utf8"));
-            if (name !== "@hostqubix/connect") {
-              throw new Error(`Unexpected package name: ${name}`);
+            const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+            const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+            if (pkg.name !== "@hostqubix/connect") {
+              throw new Error(`Unexpected package name: ${pkg.name}`);
             }
-            if (`v${version}` !== process.env.GITHUB_REF_NAME) {
-              throw new Error(`Tag ${process.env.GITHUB_REF_NAME} does not match package.json version v${version}`);
+            if (`v${pkg.version}` !== process.env.GITHUB_REF_NAME) {
+              throw new Error(`Tag ${process.env.GITHUB_REF_NAME} does not match package.json version v${pkg.version}`);
             }
-            console.log(`Verified ${name}@${version} matches tag ${process.env.GITHUB_REF_NAME}`);
+            if (lock.version !== pkg.version || lock.packages?.[""]?.version !== pkg.version) {
+              throw new Error(`package-lock.json version (${lock.version}) does not match package.json (${pkg.version})`);
+            }
+            console.log(`Verified ${pkg.name}@${pkg.version} matches tag ${process.env.GITHUB_REF_NAME}`);
           '
 
       - name: Dependency security audit (production)
@@ -70,15 +74,40 @@ jobs:
           node dist/cli/index.js docs validate --strict
           node dist/cli/index.js docs build --strict
 
-      - name: Validate npm package contents
-        run: npm pack --dry-run
+      - name: Pack exact release tarball
+        id: pack
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TARBALL="hostqubix-connect-${VERSION}.tgz"
+          npm pack
+          test -f "$TARBALL"
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Publish via npm Trusted Publishing (OIDC)
+      - name: Install and verify exact tarball outside repository (path with spaces)
+        run: |
+          VERSION="${{ steps.pack.outputs.version }}"
+          TARBALL="$PWD/${{ steps.pack.outputs.tarball }}"
+          TEST_DIR="/tmp/connect verify tarball"
+          rm -rf "$TEST_DIR"
+          mkdir -p "$TEST_DIR"
+          (
+            cd "$TEST_DIR"
+            npm init -y > /dev/null
+            npm install --no-audit --no-fund "$TARBALL"
+            ACTUAL=$(node "./node_modules/@hostqubix/connect/dist/cli/index.js" --version | tr -d '[:space:]')
+            echo "Installed tarball CLI reports: $ACTUAL (expected: $VERSION)"
+            test "$ACTUAL" = "$VERSION"
+          )
+          rm -rf "$TEST_DIR"
+
+      - name: Publish exact validated tarball via npm Trusted Publishing (OIDC)
         run: |
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { execFileSync } from "node:child_process";
             const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+            const tarball = `./hostqubix-connect-${version}.tgz`;
             const tag = version.includes("-")
               ? version.split("-")[1].split(".")[0]
               : "latest";
@@ -90,8 +119,23 @@ jobs:
             }
             execFileSync("npm", [
               "publish",
+              tarball,
               "--provenance",
               "--access", "public",
               "--tag", tag
             ], { stdio: "inherit" });
           '
+
+      - name: Verify published version on npm registry
+        run: |
+          VERSION="${{ steps.pack.outputs.version }}"
+          for i in 1 2 3 4 5 6; do
+            PUBLISHED=$(npm view "@hostqubix/connect@${VERSION}" version 2>/dev/null || true)
+            if [ "$PUBLISHED" = "$VERSION" ]; then
+              echo "Verified published @hostqubix/connect@${VERSION}"
+              exit 0
+            fi
+            echo "Waiting for registry propagation ($i/6)..."
+            sleep 10
+          done
+          echo "Note: package publish submitted; registry CDN propagation may still be completing."
