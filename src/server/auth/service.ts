@@ -45,13 +45,26 @@ export interface SessionRecord {
   rememberMe: boolean;
 }
 
-// In-memory failed login limiter keyed by ip+email (complements DB account lockout)
+// Bounded in-memory failed login limiter keyed by ip+email (complements DB account lockout)
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const MAX_IP_ATTEMPTS = 10;
+const MAX_RATE_LIMIT_ENTRIES = 5000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 
 export function clearRateLimitCache(): void {
   loginAttempts.clear();
+}
+
+function pruneExpiredLoginAttempts(now: number): void {
+  if (loginAttempts.size < 256) return;
+  for (const [k, v] of loginAttempts) {
+    if (v.resetAt <= now) loginAttempts.delete(k);
+  }
+  while (loginAttempts.size >= MAX_RATE_LIMIT_ENTRIES) {
+    const oldestKey = loginAttempts.keys().next().value;
+    if (oldestKey === undefined) break;
+    loginAttempts.delete(oldestKey);
+  }
 }
 
 function checkLoginRateLimit(key: string): boolean {
@@ -65,6 +78,7 @@ function checkLoginRateLimit(key: string): boolean {
 
 function recordFailedLoginAttempt(key: string): void {
   const now = Date.now();
+  pruneExpiredLoginAttempts(now);
   const entry = loginAttempts.get(key);
   if (!entry || entry.resetAt <= now) {
     loginAttempts.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
@@ -247,26 +261,17 @@ export function generateRecoveryCodes(userId: string, count = 8): string[] {
 }
 
 export function consumeRecoveryCode(userId: string, inputCode: string): boolean {
-  const { db } = ensureDatabaseReady();
+  const { sqlite } = ensureDatabaseReady();
   const normalized = inputCode.trim().toUpperCase();
   const codeHash = sha256Hex(normalized);
-  const existing = db
-    .select()
-    .from(recoveryCodes)
-    .where(
-      and(
-        eq(recoveryCodes.userId, userId),
-        eq(recoveryCodes.codeHash, codeHash),
-        isNull(recoveryCodes.usedAt),
-      ),
+  const now = new Date().toISOString();
+  // Atomic single-statement consume prevents concurrent double-use race conditions
+  const res = sqlite
+    .prepare(
+      'UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL',
     )
-    .get();
-  if (!existing) return false;
-  db.update(recoveryCodes)
-    .set({ usedAt: new Date().toISOString() })
-    .where(eq(recoveryCodes.id, existing.id))
-    .run();
-  return true;
+    .run(now, userId, codeHash);
+  return res.changes === 1;
 }
 
 export async function authenticateUser(params: {
@@ -420,10 +425,22 @@ export async function authenticateUser(params: {
           message: 'Invalid or expired two-factor authentication code.',
         };
       }
-      db.update(twoFactorSettings)
-        .set({ lastUsedCounter: check.matchedCounter, updatedAt: new Date().toISOString() })
-        .where(eq(twoFactorSettings.id, totp.id))
-        .run();
+      const { sqlite } = ensureDatabaseReady();
+      const totpRes = sqlite
+        .prepare(
+          `UPDATE two_factor_settings
+           SET last_used_counter = ?, updated_at = ?
+           WHERE id = ? AND (last_used_counter IS NULL OR last_used_counter < ?)`,
+        )
+        .run(check.matchedCounter, new Date().toISOString(), totp.id, check.matchedCounter);
+      if (totpRes.changes !== 1) {
+        recordFailedLoginAttempt(rateKey);
+        return {
+          ok: false,
+          code: 'INVALID_TOTP',
+          message: 'Two-factor authentication code was already used.',
+        };
+      }
     }
   }
 

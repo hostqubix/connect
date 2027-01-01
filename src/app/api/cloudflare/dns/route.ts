@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { jsonError, jsonOk, requireAuth } from '@/server/auth/http';
 import { cloudflareRequest } from '@/server/cloudflare/client';
+import { formatActionableCloudflareError } from '@/server/cloudflare/errors';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import { cloudflareZones, dnsRecords } from '@/server/database/schema';
 import { logAudit } from '@/server/logging/logger';
@@ -104,7 +105,11 @@ export async function POST(req: Request) {
 
     return jsonOk({ id: localId, remoteId: res.result.id }, {}, 201);
   } catch (err) {
-    return jsonError('DNS_CREATE_FAILED', (err as Error).message, 502);
+    const actionable = formatActionableCloudflareError(err, {
+      operation: 'dns_records.create',
+      domainName: zone.name,
+    });
+    return jsonError('DNS_CREATE_FAILED', actionable.summary, actionable.httpStatus ?? 502, actionable);
   }
 }
 
@@ -143,6 +148,10 @@ export async function DELETE(req: Request) {
     });
     return jsonOk({ deleted: true });
   } catch (err) {
-    return jsonError('DNS_DELETE_FAILED', (err as Error).message, 502);
+    const actionable = formatActionableCloudflareError(err, {
+      operation: 'dns_records.delete',
+      domainName: zone.name,
+    });
+    return jsonError('DNS_DELETE_FAILED', actionable.summary, actionable.httpStatus ?? 502, actionable);
   }
 }

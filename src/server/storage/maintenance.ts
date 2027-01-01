@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { eq } from 'drizzle-orm';
@@ -106,30 +107,38 @@ export function runRetentionCleanup(): { deletedByCategory: Record<string, numbe
     const cutoff = new Date(Date.now() - policy.retentionDays * 86_400_000).toISOString();
     let deleted = 0;
 
+    const batchDelete = (sqlStr: string, params: unknown[]): number => {
+      let total = 0;
+      while (true) {
+        const res = sqlite.prepare(sqlStr).run(...params);
+        total += res.changes;
+        if (res.changes < 500) break;
+      }
+      return total;
+    };
+
     if (policy.category === 'traffic_request_payloads') {
-      const res = sqlite
-        .prepare("DELETE FROM traffic_payloads WHERE payload_type = 'request' AND created_at < ?")
-        .run(cutoff);
-      deleted = res.changes;
+      deleted = batchDelete(
+        "DELETE FROM traffic_payloads WHERE id IN (SELECT id FROM traffic_payloads WHERE payload_type = 'request' AND created_at < ? LIMIT 500)",
+        [cutoff],
+      );
     } else if (policy.category === 'traffic_response_payloads') {
-      const res = sqlite
-        .prepare("DELETE FROM traffic_payloads WHERE payload_type = 'response' AND created_at < ?")
-        .run(cutoff);
-      deleted = res.changes;
+      deleted = batchDelete(
+        "DELETE FROM traffic_payloads WHERE id IN (SELECT id FROM traffic_payloads WHERE payload_type = 'response' AND created_at < ? LIMIT 500)",
+        [cutoff],
+      );
     } else if (policy.category === 'health_check_payloads') {
-      const res = sqlite
-        .prepare(
-          'UPDATE health_check_results SET sanitized_response_body = NULL WHERE sanitized_response_body IS NOT NULL AND created_at < ?',
-        )
-        .run(cutoff);
-      deleted = res.changes;
+      deleted = batchDelete(
+        'UPDATE health_check_results SET sanitized_response_body = NULL WHERE id IN (SELECT id FROM health_check_results WHERE sanitized_response_body IS NOT NULL AND created_at < ? LIMIT 500)',
+        [cutoff],
+      );
     } else {
       const mapping = CATEGORY_TABLE_MAP[policy.category];
       if (!mapping) continue;
-      const res = sqlite
-        .prepare(`DELETE FROM "${mapping.table}" WHERE "${mapping.dateColumn}" < ?`)
-        .run(cutoff);
-      deleted = res.changes;
+      deleted = batchDelete(
+        `DELETE FROM "${mapping.table}" WHERE rowid IN (SELECT rowid FROM "${mapping.table}" WHERE "${mapping.dateColumn}" < ? LIMIT 500)`,
+        [cutoff],
+      );
     }
 
     deletedByCategory[policy.category] = deleted;
@@ -167,12 +176,31 @@ export async function createConsistentBackup(params: {
   const paths = ensureAppDirectories();
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const id = crypto.randomUUID();
-  const name = params.name?.trim() || `backup-${timestamp}`;
-  const safeFileName = `${name.replace(/[^a-zA-Z0-9_-]/g, '_')}.sqlite`;
-  const destPath = resolveSafeChildPath(paths.backupsDir, safeFileName);
+  const baseName = params.name?.trim() || `backup-${timestamp}`;
+  const sanitizedBase = baseName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  let safeFileName = `${sanitizedBase}.sqlite`;
+  let destPath = resolveSafeChildPath(paths.backupsDir, safeFileName);
+  // Prevent overwriting existing backup files on same-second / repeated names
+  if (fs.existsSync(destPath)) {
+    safeFileName = `${sanitizedBase}-${id.slice(0, 8)}.sqlite`;
+    destPath = resolveSafeChildPath(paths.backupsDir, safeFileName);
+  }
+  const name = safeFileName.replace(/\.sqlite$/, '');
 
   checkpointWal('PASSIVE', sqlite);
   await sqlite.backup(destPath);
+
+  // Verify SQLite integrity of the backup archive immediately after writing
+  const verifyDb = new Database(destPath, { readonly: true });
+  try {
+    const check = verifyDb.pragma('integrity_check', { simple: true });
+    if (check !== 'ok') {
+      fs.rmSync(destPath, { force: true });
+      throw new Error(`Backup integrity check failed: ${String(check)}`);
+    }
+  } finally {
+    verifyDb.close();
+  }
 
   const fileBuf = fs.readFileSync(destPath);
   const checksumSha256 = crypto.createHash('sha256').update(fileBuf).digest('hex');

@@ -40,6 +40,7 @@ const createTunnelSchema = z.object({
   serviceUrl: safeOriginUrlSchema.optional(),
   pathPattern: z.string().trim().optional(),
   createDnsRecord: z.boolean().default(true),
+  createDnsOnIngressFailure: z.boolean().default(false),
   registerLocalConnector: z.boolean().default(true),
   autoStartConnector: z.boolean().default(true),
 });
@@ -389,6 +390,7 @@ export async function POST(req: Request) {
   // Step 3: Optional ingress configuration & DNS CNAME (partial failure safe — never hides created tunnel!)
   let dnsError: ReturnType<typeof formatActionableCloudflareError> | null = null;
   let managedDnsId: string | null = null;
+  let ingressSucceeded = false;
 
   if (parsed.data.hostname && parsed.data.serviceUrl) {
     const ingress = [
@@ -413,6 +415,7 @@ export async function POST(req: Request) {
         body: { config: { ingress } },
         source: 'web',
       });
+      ingressSucceeded = true;
 
       const cfgJson = JSON.stringify({ ingress });
       db.insert(tunnelConfigurations)
@@ -446,7 +449,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (parsed.data.createDnsRecord && zone) {
+    if (parsed.data.createDnsRecord && zone && (ingressSucceeded || parsed.data.createDnsOnIngressFailure)) {
       try {
         const dnsOutcome = await createOrVerifyTunnelDns({
           account,
@@ -466,6 +469,10 @@ export async function POST(req: Request) {
         });
         warnings.push(dnsError.summary);
       }
+    } else if (parsed.data.createDnsRecord && zone && !ingressSucceeded) {
+      warnings.push(
+        `Skipped DNS CNAME creation for "${parsed.data.hostname}" because ingress configuration failed. Use Retry DNS Record after resolving the ingress error.`,
+      );
     }
 
     db.insert(tunnelHostnames)

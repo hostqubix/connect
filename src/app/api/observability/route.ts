@@ -50,7 +50,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = requireAuth(req);
+  const auth = requireAuth(req, { permission: 'settings.manage' });
   if (!auth.ok) return auth.response;
 
   const parsed = z

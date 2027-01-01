@@ -125,30 +125,53 @@ export function recoverExpiredJobLeases(): number {
   return res.changes;
 }
 
-export function completeJob(jobId: string, attemptId: string, result?: unknown): void {
-  const { db } = ensureDatabaseReady();
+export function renewJobLease(jobId: string, workerId: string, leaseDurationMs = 60_000): boolean {
+  const { sqlite } = ensureDatabaseReady();
+  const now = new Date();
+  const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs).toISOString();
+  const res = sqlite
+    .prepare(
+      "UPDATE background_jobs SET lease_expires_at = ?, updated_at = ? WHERE id = ? AND status = 'running' AND locked_by = ?",
+    )
+    .run(leaseExpiresAt, now.toISOString(), jobId, workerId);
+  return res.changes === 1;
+}
+
+export function completeJob(jobId: string, attemptId: string, result?: unknown, workerId?: string): boolean {
+  const { db, sqlite } = ensureDatabaseReady();
   const now = new Date().toISOString();
-  db.update(backgroundJobs)
-    .set({
-      status: 'completed',
-      progressPercent: 100,
-      progressMessage: 'Completed',
-      resultJson: result !== undefined ? JSON.stringify(result) : null,
-      lockedBy: null,
-      leaseExpiresAt: null,
-      completedAt: now,
-      updatedAt: now,
-    })
-    .where(eq(backgroundJobs.id, jobId))
-    .run();
+  const resultJson = result !== undefined ? JSON.stringify(result) : null;
+
+  // Verify lease ownership when workerId is supplied so stale workers cannot overwrite newer results
+  const res = workerId
+    ? sqlite
+        .prepare(
+          `UPDATE background_jobs
+           SET status = 'completed', progress_percent = 100, progress_message = 'Completed',
+               result_json = ?, locked_by = NULL, lease_expires_at = NULL, completed_at = ?, updated_at = ?
+           WHERE id = ? AND status = 'running' AND locked_by = ?`,
+        )
+        .run(resultJson, now, now, jobId, workerId)
+    : sqlite
+        .prepare(
+          `UPDATE background_jobs
+           SET status = 'completed', progress_percent = 100, progress_message = 'Completed',
+               result_json = ?, locked_by = NULL, lease_expires_at = NULL, completed_at = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(resultJson, now, now, jobId);
+
+  if (res.changes !== 1) return false;
+
   db.update(jobAttempts)
     .set({ status: 'completed', completedAt: now })
     .where(eq(jobAttempts.id, attemptId))
     .run();
+  return true;
 }
 
-export function failJob(jobId: string, attemptId: string, errorMessage: string): void {
-  const { db } = ensureDatabaseReady();
+export function failJob(jobId: string, attemptId: string, errorMessage: string, workerId?: string): boolean {
+  const { db, sqlite } = ensureDatabaseReady();
   const job = db.select().from(backgroundJobs).where(eq(backgroundJobs.id, jobId)).get();
   const now = new Date().toISOString();
 
@@ -157,23 +180,47 @@ export function failJob(jobId: string, attemptId: string, errorMessage: string):
     .where(eq(jobAttempts.id, attemptId))
     .run();
 
-  if (!job) return;
+  if (!job) return false;
+  if (workerId && job.lockedBy !== workerId) return false;
+
   const shouldRetry = job.attempts < job.maxAttempts;
-  const retryDelayMs = Math.min(2000 * 2 ** job.attempts, 60_000);
+  const jitter = Math.floor(Math.random() * 1000);
+  const retryDelayMs = Math.min(2000 * 2 ** job.attempts + jitter, 60_000);
   const runAfter = new Date(Date.now() + retryDelayMs).toISOString();
 
-  db.update(backgroundJobs)
-    .set({
-      status: shouldRetry ? 'pending' : 'failed',
-      errorMessage,
-      lockedBy: null,
-      leaseExpiresAt: null,
-      runAfter: shouldRetry ? runAfter : job.runAfter,
-      completedAt: shouldRetry ? null : now,
-      updatedAt: now,
-    })
-    .where(eq(backgroundJobs.id, jobId))
-    .run();
+  const res = workerId
+    ? sqlite
+        .prepare(
+          `UPDATE background_jobs
+           SET status = ?, error_message = ?, locked_by = NULL, lease_expires_at = NULL,
+               run_after = ?, completed_at = ?, updated_at = ?
+           WHERE id = ? AND status = 'running' AND locked_by = ?`,
+        )
+        .run(
+          shouldRetry ? 'pending' : 'failed',
+          errorMessage,
+          shouldRetry ? runAfter : job.runAfter,
+          shouldRetry ? null : now,
+          now,
+          jobId,
+          workerId,
+        )
+    : sqlite
+        .prepare(
+          `UPDATE background_jobs
+           SET status = ?, error_message = ?, locked_by = NULL, lease_expires_at = NULL,
+               run_after = ?, completed_at = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(
+          shouldRetry ? 'pending' : 'failed',
+          errorMessage,
+          shouldRetry ? runAfter : job.runAfter,
+          shouldRetry ? null : now,
+          now,
+          jobId,
+        );
+  return res.changes === 1;
 }
 
 export function updateJobProgress(jobId: string, percent: number, message: string): void {

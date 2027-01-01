@@ -115,8 +115,9 @@ export function getRequestClientIp(req: Request): string {
 
 export function validateLocalRequestHeaders(req: Request): { ok: true } | { ok: false; response: NextResponse } {
   const host = req.headers.get('host');
-  const extraHosts = process.env.HOSTQUBIX_ALLOWED_HOSTS
-    ? process.env.HOSTQUBIX_ALLOWED_HOSTS.split(',').map((h) => h.trim()).filter(Boolean)
+  const rawExtra = process.env.CONNECT_ALLOWED_HOSTS || process.env.HOSTQUBIX_ALLOWED_HOSTS;
+  const extraHosts = rawExtra
+    ? rawExtra.split(',').map((h) => h.trim()).filter(Boolean)
     : undefined;
 
   if (host && !isAllowedLocalHostHeader(host, extraHosts)) {
@@ -132,7 +133,7 @@ export function validateLocalRequestHeaders(req: Request): { ok: true } | { ok: 
   }
 
   const origin = req.headers.get('origin');
-  if (origin && !isSafeRedirectOrigin(origin, host)) {
+  if (origin && !isSafeRedirectOrigin(origin, host, extraHosts)) {
     logSecurityEvent({
       severity: 'high',
       eventType: 'invalid_origin_header',

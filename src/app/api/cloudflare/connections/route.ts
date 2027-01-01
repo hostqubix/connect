@@ -5,10 +5,12 @@ import { jsonError, jsonOk, requireAuth } from '@/server/auth/http';
 import { probeConnectionCapabilities } from '@/server/cloudflare/capabilities';
 import { cloudflareRequest } from '@/server/cloudflare/client';
 import { formatActionableCloudflareError } from '@/server/cloudflare/errors';
+import { removeManagedConnectorTokenFile, stopManagedConnector } from '@/server/cloudflared/manager';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import {
   cloudflareAccounts,
   cloudflareConnections,
+  cloudflaredServices,
   cloudflareTunnels,
   cloudflareZones,
 } from '@/server/database/schema';
@@ -316,6 +318,28 @@ export async function DELETE(req: Request) {
   }
 
   const { db } = ensureDatabaseReady();
+  // Stop any local managed cloudflared connectors tied to this connection before removing it
+  const connTunnels = db
+    .select({ id: cloudflareTunnels.id })
+    .from(cloudflareTunnels)
+    .where(eq(cloudflareTunnels.connectionId, parsed.data.connectionId))
+    .all();
+  for (const t of connTunnels) {
+    const svcs = db
+      .select()
+      .from(cloudflaredServices)
+      .where(eq(cloudflaredServices.tunnelId, t.id))
+      .all();
+    for (const s of svcs) {
+      try {
+        stopManagedConnector(s.id);
+      } catch {
+        // continue disconnecting even if process already exited
+      }
+      removeManagedConnectorTokenFile(s.connectorKey);
+    }
+  }
+
   db.delete(cloudflareConnections).where(eq(cloudflareConnections.id, parsed.data.connectionId)).run();
   logAudit({
     userId: auth.session.user.id,

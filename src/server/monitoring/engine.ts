@@ -824,6 +824,8 @@ export async function executeHealthMonitor(monitorId: string, correlationId?: st
   return { resultId, status: nextStatus, checkResult: finalOutcome };
 }
 
+const activeMonitorChecks = new Set<string>();
+
 export async function runDueHealthChecks(limit = 10): Promise<number> {
   const { db } = ensureDatabaseReady();
   const nowIso = new Date().toISOString();
@@ -842,9 +844,18 @@ export async function runDueHealthChecks(limit = 10): Promise<number> {
     .filter((m) => !m.nextCheckAt)
     .slice(0, Math.max(0, limit - due.length));
 
-  const targets = [...due, ...unsetNext];
+  const targets = [...due, ...unsetNext].filter((m) => !activeMonitorChecks.has(m.id));
   await Promise.all(
-    targets.map((m) => executeHealthMonitor(m.id).catch(() => null)),
+    targets.map(async (m) => {
+      activeMonitorChecks.add(m.id);
+      try {
+        await executeHealthMonitor(m.id);
+      } catch {
+        // recorded in monitor result
+      } finally {
+        activeMonitorChecks.delete(m.id);
+      }
+    }),
   );
   return targets.length;
 }

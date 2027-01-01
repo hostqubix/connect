@@ -13,7 +13,7 @@ import {
 } from '@/server/database/schema';
 import { runDiagnosticSuite } from '@/server/diagnostics/runner';
 import { encryptSecret } from '@/server/encryption/service';
-import { redactHeaders } from '@/server/security/redaction';
+import { redactBodyByContentType, redactHeaders, redactValue } from '@/server/security/redaction';
 import { safeHttpUrlSchema, validateOutboundUrl } from '@/server/security/validation';
 
 export const runtime = 'nodejs';
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = requireAuth(req);
+  const auth = requireAuth(req, { permission: 'projects.execute' });
   if (!auth.ok) return auth.response;
 
   const raw = await req.json().catch(() => null);
@@ -101,7 +101,41 @@ export async function POST(req: Request) {
         signal: AbortSignal.timeout(20000),
       });
       const durationMs = Date.now() - t0;
-      const rawText = await res.text();
+      const maxRespBytes = 128 * 1024;
+      let rawText = '';
+      let sizeBytes = 0;
+      let truncated = false;
+      if (res.body) {
+        const reader = res.body.getReader();
+        const chunks: Uint8Array[] = [];
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              sizeBytes += value.byteLength;
+              if (sizeBytes > maxRespBytes) {
+                const remain = maxRespBytes - (sizeBytes - value.byteLength);
+                if (remain > 0) chunks.push(value.subarray(0, remain));
+                truncated = true;
+                await reader.cancel().catch(() => null);
+                break;
+              }
+              chunks.push(value);
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        rawText = Buffer.concat(chunks).toString('utf8');
+      } else {
+        rawText = await res.text();
+        sizeBytes = Buffer.byteLength(rawText, 'utf8');
+        if (sizeBytes > maxRespBytes) {
+          rawText = rawText.slice(0, maxRespBytes);
+          truncated = true;
+        }
+      }
       const respHeaders: Record<string, string> = {};
       res.headers.forEach((v, k) => {
         respHeaders[k] = v;
@@ -110,10 +144,10 @@ export async function POST(req: Request) {
         status: res.status,
         statusText: res.statusText,
         durationMs,
-        sizeBytes: Buffer.byteLength(rawText, 'utf8'),
+        sizeBytes,
         headers: redactHeaders(respHeaders),
-        body: rawText.slice(0, 128 * 1024),
-        truncated: rawText.length > 128 * 1024,
+        body: rawText,
+        truncated,
       });
     } catch (err) {
       return jsonError('REQUEST_FAILED', (err as Error).message, 502);
@@ -145,6 +179,18 @@ export async function POST(req: Request) {
       })
       .safeParse(raw);
     if (!p.success) return jsonError('VALIDATION_ERROR', 'Valid request name and URL required.', 400);
+    // Redact sensitive header/body fields before storing saved API requests in SQLite
+    let safeHeadersJson = '[]';
+    try {
+      const parsedHeaders = JSON.parse(p.data.headersJson) as unknown;
+      safeHeadersJson = JSON.stringify(redactValue(parsedHeaders));
+    } catch {
+      safeHeadersJson = '[]';
+    }
+    const safeBody = p.data.bodyContent
+      ? redactBodyByContentType(p.data.bodyContent, p.data.bodyType === 'json' ? 'application/json' : 'text/plain').body
+      : null;
+
     const id = crypto.randomUUID();
     db.insert(savedApiRequests)
       .values({
@@ -153,9 +199,9 @@ export async function POST(req: Request) {
         name: p.data.name,
         method: p.data.method,
         url: p.data.url,
-        headersJson: p.data.headersJson,
+        headersJson: safeHeadersJson,
         bodyType: p.data.bodyType,
-        bodyContent: p.data.bodyContent ?? null,
+        bodyContent: safeBody,
       })
       .run();
     return jsonOk({ id }, {}, 201);
@@ -174,6 +220,27 @@ export async function POST(req: Request) {
       })
       .safeParse(raw);
     if (!p.success) return jsonError('VALIDATION_ERROR', 'Invalid webhook configuration.', 400);
+
+    if (p.data.signatureProvider !== 'none' && !p.data.signingSecret?.trim()) {
+      return jsonError(
+        'SIGNING_SECRET_REQUIRED',
+        'A signing secret is required when webhook signature verification is enabled.',
+        400,
+      );
+    }
+
+    if (p.data.forwardTargetUrl) {
+      try {
+        await validateOutboundUrl(p.data.forwardTargetUrl, {
+          allowLoopback: true,
+          allowPrivate: true,
+          allowExternal: false,
+          resolveDns: true,
+        });
+      } catch (err) {
+        return jsonError('INVALID_FORWARD_TARGET', (err as Error).message, 403);
+      }
+    }
 
     const id = crypto.randomUUID();
     const slug = `wh_${crypto.randomBytes(6).toString('hex')}`;
@@ -211,7 +278,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = requireAuth(req);
+  const auth = requireAuth(req, { permission: 'projects.execute' });
   if (!auth.ok) return auth.response;
 
   const p = z

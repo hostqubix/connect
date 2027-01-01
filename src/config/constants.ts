@@ -1,5 +1,5 @@
 export const APP_NAME = 'Connect';
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_WEB_PORT = 3080;
 export const DEFAULT_GATEWAY_PORT = 9080;

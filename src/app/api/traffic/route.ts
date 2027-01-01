@@ -7,7 +7,7 @@ import { ensureDatabaseReady } from '@/server/database/migrate';
 import { requestReplays, trafficPayloads, trafficRequests } from '@/server/database/schema';
 import { logAudit } from '@/server/logging/logger';
 import { redactBodyByContentType, redactHeaders } from '@/server/security/redaction';
-import { validateOutboundUrl } from '@/server/security/validation';
+import { escapeSqlLikePattern, validateOutboundUrl } from '@/server/security/validation';
 import { readDecryptedTrafficPayload } from '@/server/traffic/capture';
 
 export const runtime = 'nodejs';
@@ -77,7 +77,7 @@ export async function GET(req: Request) {
   const conditions = [];
   if (method && method !== 'all') conditions.push(eq(trafficRequests.method, method.toUpperCase()));
   if (hostname) conditions.push(eq(trafficRequests.hostname, hostname));
-  if (pathSearch) conditions.push(like(trafficRequests.path, `%${pathSearch}%`));
+  if (pathSearch) conditions.push(like(trafficRequests.path, `%${escapeSqlLikePattern(pathSearch)}%`));
   if (statusFilter === 'errors') conditions.push(sql`${trafficRequests.responseStatus} >= 400`);
   if (statusFilter === 'slow') conditions.push(sql`${trafficRequests.totalDurationMs} >= 500`);
 
@@ -154,7 +154,7 @@ const replaySchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = requireAuth(req, { permission: 'traffic.metadata.view' });
+  const auth = requireAuth(req, { permission: 'projects.execute' });
   if (!auth.ok) return auth.response;
 
   const parsed = replaySchema.safeParse(await req.json().catch(() => null));

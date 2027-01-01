@@ -205,6 +205,68 @@ function updateSyncState(
   }
 }
 
+const SYNC_LEASE_MS = 5 * 60_000;
+
+function acquireSyncLease(connectionId: string, scope: string, runId: string): boolean {
+  const { sqlite } = ensureDatabaseReady();
+  const leaseResource = `sync_lease:${scope}`;
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const leaseUntil = new Date(now.getTime() + SYNC_LEASE_MS).toISOString();
+
+  return sqlite
+    .transaction(() => {
+      const existing = sqlite
+        .prepare(
+          'SELECT id, next_sync_at, last_status FROM synchronization_states WHERE connection_id = ? AND resource_type = ?',
+        )
+        .get(connectionId, leaseResource) as
+        | { id: string; next_sync_at: string | null; last_status: string | null }
+        | undefined;
+
+      if (
+        existing &&
+        existing.last_status === 'running' &&
+        existing.next_sync_at &&
+        existing.next_sync_at > nowIso
+      ) {
+        return false;
+      }
+
+      if (existing) {
+        sqlite
+          .prepare(
+            "UPDATE synchronization_states SET last_status = 'running', last_synced_at = ?, next_sync_at = ?, updated_at = ? WHERE id = ?",
+          )
+          .run(runId, leaseUntil, nowIso, existing.id);
+      } else {
+        sqlite
+          .prepare(
+            `INSERT INTO synchronization_states
+             (id, connection_id, resource_type, interval_seconds, last_synced_at, next_sync_at, last_status, consecutive_failures, updated_at)
+             VALUES (?, ?, ?, 300, ?, ?, 'running', 0, ?)`,
+          )
+          .run(crypto.randomUUID(), connectionId, leaseResource, runId, leaseUntil, nowIso);
+      }
+      return true;
+    })
+    .immediate();
+}
+
+function releaseSyncLease(connectionId: string, scope: string, runId: string): void {
+  try {
+    const { sqlite } = ensureDatabaseReady();
+    const leaseResource = `sync_lease:${scope}`;
+    sqlite
+      .prepare(
+        "UPDATE synchronization_states SET last_status = 'idle', next_sync_at = NULL, updated_at = ? WHERE connection_id = ? AND resource_type = ? AND last_synced_at = ?",
+      )
+      .run(new Date().toISOString(), connectionId, leaseResource, runId);
+  } catch {
+    // non-fatal
+  }
+}
+
 export async function synchronizeCloudflareConnection(params: {
   connectionId: string;
   scope?: 'full' | 'accounts' | 'zones' | 'tunnels' | 'dns' | 'routes' | 'access';
@@ -214,16 +276,20 @@ export async function synchronizeCloudflareConnection(params: {
   userId?: string | null;
   backgroundJobId?: string | null;
 }): Promise<SyncResult> {
-  const lockKey = `${params.connectionId}:${params.scope ?? 'full'}`;
+  const scope = params.scope ?? 'full';
+  const lockKey = `${params.connectionId}:${scope}`;
   if (activeSyncs.has(lockKey)) {
     throw new Error('A synchronization for this connection and scope is already running.');
   }
 
+  const runId = crypto.randomUUID();
+  if (!acquireSyncLease(params.connectionId, scope, runId)) {
+    throw new Error('A synchronization for this connection and scope is already running in another process.');
+  }
+
   activeSyncs.add(lockKey);
   const { db } = ensureDatabaseReady();
-  const scope = params.scope ?? 'full';
   const correlationId = params.correlationId ?? crypto.randomUUID();
-  const runId = crypto.randomUUID();
   const now = new Date().toISOString();
 
   db.insert(synchronizationRuns)
@@ -769,7 +835,7 @@ export async function synchronizeCloudflareConnection(params: {
                       .run();
                   }
 
-                  // Rebuild discovered hostnames preserving gateway metadata where hostname matches
+                  // Non-destructive upsert preserving existing IDs and gateway/monitoring relationships
                   const prevHosts = db
                     .select()
                     .from(tunnelHostnames)
@@ -778,10 +844,7 @@ export async function synchronizeCloudflareConnection(params: {
                   const prevMap = new Map(
                     prevHosts.map((h) => [`${h.hostname}|${h.pathPattern ?? ''}`, h]),
                   );
-
-                  db.delete(tunnelHostnames)
-                    .where(eq(tunnelHostnames.tunnelId, localTunnel.id))
-                    .run();
+                  const seenHostIds = new Set<string>();
 
                   const ingress = cfg.config.ingress ?? [];
                   ingress.forEach((rule, idx) => {
@@ -793,22 +856,46 @@ export async function synchronizeCloudflareConnection(params: {
                         rule.hostname === z.name ||
                         (rule.hostname?.endsWith(`.${z.name}`) ?? false),
                     );
-                    db.insert(tunnelHostnames)
-                      .values({
-                        id: prev?.id ?? crypto.randomUUID(),
-                        tunnelId: localTunnel.id,
-                        zoneId: matchedZone?.id ?? null,
-                        hostname: rule.hostname,
-                        pathPattern: rule.path ?? null,
-                        serviceUrl: rule.service,
-                        originRequestJson: JSON.stringify(rule.originRequest ?? {}),
-                        ruleOrder: idx,
-                        gatewayEnabled: prev?.gatewayEnabled ?? false,
-                        originalServiceUrl: prev?.originalServiceUrl ?? null,
-                        managedDnsRecordId: prev?.managedDnsRecordId ?? null,
-                      })
-                      .run();
+                    if (prev) {
+                      seenHostIds.add(prev.id);
+                      db.update(tunnelHostnames)
+                        .set({
+                          zoneId: matchedZone?.id ?? prev.zoneId,
+                          serviceUrl: rule.service,
+                          originRequestJson: JSON.stringify(rule.originRequest ?? {}),
+                          ruleOrder: idx,
+                          updatedAt: new Date().toISOString(),
+                        })
+                        .where(eq(tunnelHostnames.id, prev.id))
+                        .run();
+                    } else {
+                      const newHostId = crypto.randomUUID();
+                      seenHostIds.add(newHostId);
+                      db.insert(tunnelHostnames)
+                        .values({
+                          id: newHostId,
+                          tunnelId: localTunnel.id,
+                          zoneId: matchedZone?.id ?? null,
+                          hostname: rule.hostname,
+                          pathPattern: rule.path ?? null,
+                          serviceUrl: rule.service,
+                          originRequestJson: JSON.stringify(rule.originRequest ?? {}),
+                          ruleOrder: idx,
+                          gatewayEnabled: false,
+                          originalServiceUrl: null,
+                          managedDnsRecordId: null,
+                        })
+                        .run();
+                    }
                   });
+
+                  for (const oldHost of prevHosts) {
+                    if (!seenHostIds.has(oldHost.id)) {
+                      db.delete(tunnelHostnames)
+                        .where(eq(tunnelHostnames.id, oldHost.id))
+                        .run();
+                    }
+                  }
                 }
               } catch (err) {
                 itemsFailed++;
@@ -1076,5 +1163,6 @@ export async function synchronizeCloudflareConnection(params: {
     };
   } finally {
     activeSyncs.delete(lockKey);
+    releaseSyncLease(params.connectionId, scope, runId);
   }
 }

@@ -14,9 +14,10 @@ import {
 } from '@/server/database/schema';
 import { decryptSecret, encryptSecret } from '@/server/encryption/service';
 import {
+  isSensitiveCloudflareEndpoint,
+  redactCloudflarePayload,
   redactHeaders,
   redactQueryParams,
-  redactValue,
   sanitizeUrl,
 } from '@/server/security/redaction';
 
@@ -88,12 +89,19 @@ function getBaseUrl(override?: string): string {
   );
 }
 
-function serializeBoundedJson(value: unknown, limit = DEFAULT_API_LOG_BODY_LIMIT_BYTES): {
+const MAX_CF_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MiB safety cap
+
+function serializeBoundedJson(
+  value: unknown,
+  endpoint: string,
+  operation?: string,
+  limit = DEFAULT_API_LOG_BODY_LIMIT_BYTES,
+): {
   text: string | null;
   sizeBytes: number;
 } {
   if (value === undefined || value === null) return { text: null, sizeBytes: 0 };
-  const sanitized = redactValue(value);
+  const sanitized = redactCloudflarePayload(value, endpoint, operation);
   const str = typeof sanitized === 'string' ? sanitized : JSON.stringify(sanitized);
   const sizeBytes = Buffer.byteLength(str, 'utf8');
   if (sizeBytes <= limit) {
@@ -108,6 +116,55 @@ function serializeBoundedJson(value: unknown, limit = DEFAULT_API_LOG_BODY_LIMIT
     }),
     sizeBytes,
   };
+}
+
+async function readResponseTextBounded(
+  response: Response,
+  maxBytes = MAX_CF_RESPONSE_BYTES,
+): Promise<{ text: string; sizeBytes: number; truncated: boolean }> {
+  if (!response.body) {
+    const text = await response.text();
+    const sizeBytes = Buffer.byteLength(text, 'utf8');
+    if (sizeBytes > maxBytes) {
+      return { text: text.slice(0, maxBytes), sizeBytes, truncated: true };
+    }
+    return { text, sizeBytes, truncated: false };
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let truncated = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          truncated = true;
+          await reader.cancel().catch(() => null);
+          break;
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return { text: Buffer.concat(chunks).toString('utf8'), sizeBytes: total, truncated };
+}
+
+function parseRetryAfterMs(headerVal: string | null): number | null {
+  if (!headerVal) return null;
+  const trimmed = headerVal.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Math.min(Number(trimmed) * 1000, 30_000);
+  }
+  const parsedDate = Date.parse(trimmed);
+  if (!Number.isNaN(parsedDate)) {
+    return Math.max(0, Math.min(parsedDate - Date.now(), 30_000));
+  }
+  return null;
 }
 
 function headersToRecord(headers: Headers): Record<string, string> {
@@ -136,29 +193,68 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export function recoverInterruptedApiLogs(): number {
+/**
+ * Marks only STALE pending API logs as interrupted so a restarting worker never
+ * clobbers active in-flight Cloudflare requests owned by connect-web.
+ */
+export function recoverInterruptedApiLogs(staleAfterMs = 120_000): number {
+  const { db, sqlite } = ensureDatabaseReady();
+  const cutoffIso = new Date(Date.now() - staleAfterMs).toISOString();
+  const now = new Date().toISOString();
+  const res = sqlite
+    .prepare(
+      `UPDATE api_request_logs
+       SET status = 'interrupted',
+           error_code = 'PROCESS_RESTARTED',
+           error_message = 'Process terminated before outbound API request completed.',
+           completed_at = ?,
+           updated_at = ?
+       WHERE status = 'pending' AND started_at < ?`,
+    )
+    .run(now, now, cutoffIso);
+  void db;
+  return res.changes;
+}
+
+/**
+ * Safely scrubs any historically stored plaintext Cloudflare connector/OAuth tokens
+ * from api_request_logs without altering unrelated logs or revoking credentials.
+ */
+export function scrubLeakedApiRequestLogs(): number {
   const { db } = ensureDatabaseReady();
-  const pending = db
-    .select({ id: apiRequestLogs.id })
+  const rows = db
+    .select({
+      id: apiRequestLogs.id,
+      endpoint: apiRequestLogs.endpoint,
+      operation: apiRequestLogs.operation,
+      sanitizedResponseBody: apiRequestLogs.sanitizedResponseBody,
+    })
     .from(apiRequestLogs)
-    .where(eq(apiRequestLogs.status, 'pending'))
     .all();
 
-  if (pending.length === 0) return 0;
-  const now = new Date().toISOString();
-  for (const row of pending) {
-    db.update(apiRequestLogs)
-      .set({
-        status: 'interrupted',
-        errorCode: 'PROCESS_RESTARTED',
-        errorMessage: 'Process terminated before outbound API request completed.',
-        completedAt: now,
-        updatedAt: now,
-      })
-      .where(eq(apiRequestLogs.id, row.id))
-      .run();
+  let scrubbed = 0;
+  for (const row of rows) {
+    if (!row.sanitizedResponseBody) continue;
+    if (!isSensitiveCloudflareEndpoint(row.endpoint, row.operation)) continue;
+    try {
+      const parsed = JSON.parse(row.sanitizedResponseBody) as unknown;
+      const cleaned = JSON.stringify(redactCloudflarePayload(parsed, row.endpoint, row.operation));
+      if (cleaned !== row.sanitizedResponseBody) {
+        db.update(apiRequestLogs)
+          .set({ sanitizedResponseBody: cleaned, updatedAt: new Date().toISOString() })
+          .where(eq(apiRequestLogs.id, row.id))
+          .run();
+        scrubbed++;
+      }
+    } catch {
+      db.update(apiRequestLogs)
+        .set({ sanitizedResponseBody: '[REDACTED]', updatedAt: new Date().toISOString() })
+        .where(eq(apiRequestLogs.id, row.id))
+        .run();
+      scrubbed++;
+    }
   }
-  return pending.length;
+  return scrubbed;
 }
 
 export async function refreshOAuthConnectionToken(connectionId: string): Promise<string> {
@@ -282,7 +378,7 @@ export async function refreshOAuthConnectionToken(connectionId: string): Promise
       db.update(apiRequestLogs)
         .set({
           responseStatus: response.status,
-          sanitizedResponseBody: serializeBoundedJson(parsed).text,
+          sanitizedResponseBody: serializeBoundedJson(parsed, new URL(tokenUrl).pathname, 'oauth.token_refresh').text,
           durationMs,
           attemptCount: 1,
           status: 'failed',
@@ -429,25 +525,9 @@ export async function cloudflareRequest<T = unknown>(
   const reqStartMs = Date.now();
 
   const serializedReqBody =
-    options.body !== undefined ? serializeBoundedJson(options.body) : { text: null, sizeBytes: 0 };
-
-  let bearerToken: string;
-  if (options.bearerTokenOverride) {
-    bearerToken = options.bearerTokenOverride;
-  } else if (options.connectionId) {
-    bearerToken = await resolveBearerToken(options.connectionId);
-  } else {
-    throw new CloudflareApiError('Missing Cloudflare credentials for request.', 'AUTH_MISSING', 401);
-  }
-
-  const outgoingHeaders: Record<string, string> = {
-    Authorization: `Bearer ${bearerToken}`,
-    Accept: 'application/json',
-    'X-Request-Id': requestId,
-  };
-  if (options.body !== undefined) {
-    outgoingHeaders['Content-Type'] = 'application/json';
-  }
+    options.body !== undefined
+      ? serializeBoundedJson(options.body, endpoint, options.operation)
+      : { text: null, sizeBytes: 0 };
 
   db.insert(apiRequestLogs)
     .values({
@@ -469,7 +549,7 @@ export async function cloudflareRequest<T = unknown>(
       baseUrl,
       endpoint,
       sanitizedRequestUrl: sanitizeUrl(url.toString()),
-      sanitizedRequestHeaders: JSON.stringify(redactHeaders(outgoingHeaders)),
+      sanitizedRequestHeaders: JSON.stringify({ Accept: 'application/json', 'X-Request-Id': requestId }),
       sanitizedRequestQuery:
         Object.keys(queryRecord).length > 0 ? JSON.stringify(redactQueryParams(queryRecord)) : null,
       sanitizedRequestBody: serializedReqBody.text,
@@ -478,6 +558,49 @@ export async function cloudflareRequest<T = unknown>(
       source: options.source ?? 'web',
       startedAt: startedAtIso,
     })
+    .run();
+
+  let bearerToken: string;
+  try {
+    if (options.bearerTokenOverride) {
+      bearerToken = options.bearerTokenOverride;
+    } else if (options.connectionId) {
+      bearerToken = await resolveBearerToken(options.connectionId);
+    } else {
+      throw new CloudflareApiError('Missing Cloudflare credentials for request.', 'AUTH_MISSING', 401);
+    }
+  } catch (credErr) {
+    const errCode = credErr instanceof CloudflareApiError ? credErr.code : 'CREDENTIAL_RESOLUTION_FAILED';
+    const errMsg = (credErr as Error).message || 'Failed to resolve Cloudflare credentials.';
+    db.update(apiRequestLogs)
+      .set({
+        status: 'failed',
+        errorCode: errCode,
+        errorMessage: errMsg,
+        durationMs: Date.now() - reqStartMs,
+        completedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(apiRequestLogs.id, logId))
+      .run();
+    throw credErr;
+  }
+
+  const outgoingHeaders: Record<string, string> = {
+    Authorization: `Bearer ${bearerToken}`,
+    Accept: 'application/json',
+    'X-Request-Id': requestId,
+  };
+  if (options.body !== undefined) {
+    outgoingHeaders['Content-Type'] = 'application/json';
+  }
+
+  db.update(apiRequestLogs)
+    .set({
+      sanitizedRequestHeaders: JSON.stringify(redactHeaders(outgoingHeaders)),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(apiRequestLogs.id, logId))
     .run();
 
   let lastError: CloudflareApiError | null = null;
@@ -506,14 +629,17 @@ export async function cloudflareRequest<T = unknown>(
       const respHeaders = headersToRecord(response.headers);
       const rayId = response.headers.get('cf-ray');
       const retryAfter = response.headers.get('retry-after');
-      const rawText = await response.text();
-      const respSizeBytes = Buffer.byteLength(rawText, 'utf8');
+      const boundedBody = await readResponseTextBounded(response);
+      const rawText = boundedBody.text;
+      const respSizeBytes = boundedBody.sizeBytes;
 
       let parsed: CloudflareApiResponse<T> | null = null;
-      try {
-        parsed = JSON.parse(rawText) as CloudflareApiResponse<T>;
-      } catch {
-        parsed = null;
+      if (!boundedBody.truncated) {
+        try {
+          parsed = JSON.parse(rawText) as CloudflareApiResponse<T>;
+        } catch {
+          parsed = null;
+        }
       }
 
       const isRateLimited = response.status === 429;
@@ -529,9 +655,8 @@ export async function cloudflareRequest<T = unknown>(
         (isRateLimited || response.status === 502 || response.status === 503 || response.status === 504);
 
       const retryDelayMs = shouldRetry
-        ? retryAfter && /^\d+$/.test(retryAfter)
-          ? Math.min(Number(retryAfter) * 1000, 10_000)
-          : Math.min(500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 200), 8000)
+        ? parseRetryAfterMs(retryAfter) ??
+          Math.min(500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 200), 8000)
         : null;
 
       db.insert(apiRequestAttempts)
@@ -562,7 +687,7 @@ export async function cloudflareRequest<T = unknown>(
       }
 
       const totalDuration = Date.now() - reqStartMs;
-      const serializedRespBody = serializeBoundedJson(parsed ?? rawText);
+      const serializedRespBody = serializeBoundedJson(parsed ?? rawText, endpoint, options.operation);
 
       if (!response.ok || (parsed && parsed.success === false)) {
         const cfErrors = parsed?.errors ?? [];

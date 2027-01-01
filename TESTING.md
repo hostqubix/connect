@@ -12,8 +12,8 @@
 Executed on macOS (Darwin ARM64), Node.js `v26.15.1`, pnpm `12.31.0`:
 
 - `tsc --noEmit`: **PASS** (0 errors)
-- `eslint src processes scripts tests`: **PASS** (0 errors, 4 pre-existing `no-explicit-any` warnings)
-- `vitest run`: **PASS** (7/7 test files, 37/37 tests, 2.16s — includes `tests/unit/tunnel-connector-lifecycle.test.ts`)
-- Real live Cloudflare Tunnel E2E test (`connect-e2e-myct0mxc.ghostcompiler.in`): **PASS** (created tunnel → configured ingress → created proxied CNAME → started managed `cloudflared` `2026.12.2` → edge registered in ~1.5s, status `healthy`, 2 connections → HTTPS `GET /verify` returned HTTP 200 with exact origin JSON marker → graceful stop verified → temporary DNS record, remote tunnel, token file, log file, and DB rows cleaned up)
+- `eslint src processes scripts tests`: **PASS** (0 errors, 0 warnings)
+- `vitest run --coverage`: **PASS** (8/8 test files, 44/44 tests, 2.29s; overall line coverage **53.55%** — critical modules: `storage/maintenance.ts` 96.42%, `auth/setup.ts` 95.34%, `database/migrate.ts` 92.85%, `encryption/service.ts` 92.39%, `auth/totp.ts` 90.19%, `database/client.ts` 87.80%, `auth/password.ts` 85.00%, `security/validation.ts` 75.96%, `security/redaction.ts` 72.85%, `jobs/queue.ts` 70.68%, `gateway/proxy.ts` 62.39%)
 - `next build && node scripts/build-processes.mjs`: **PASS** (51 Next.js 16.5.3 routes + 9 esbuild bundles in `dist/`)
-- `pnpm test:e2e`: Spec created (`tests/e2e/app.spec.ts`); requires Playwright Chromium browser installation and live server to execute.
+- Real live Cloudflare Tunnel E2E test (`connect-e2e-myct0mxc.ghostcompiler.in`): **PASS** (verified in v1.2.1; edge registered in ~1.5s, HTTPS `GET /verify` returned HTTP 200 with exact origin marker, clean teardown)
+- `pnpm test:e2e`: Spec ready in `tests/e2e/app.spec.ts`; executes automatically on GitHub Actions CI (`ubuntu-latest` Playwright Chromium).

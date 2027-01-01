@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import tls from 'node:tls';
 import { eq } from 'drizzle-orm';
 import { DEFAULT_GATEWAY_PORT, DEFAULT_HOST } from '@/config/constants';
 import { ensureDatabaseReady } from '@/server/database/migrate';
@@ -28,7 +29,12 @@ import {
   shouldCaptureBody,
   storeEncryptedTrafficPayload,
 } from '@/server/traffic/capture';
-import { isPrivateIp } from '@/server/security/validation';
+import {
+  isCloudMetadataIp,
+  isLoopbackIp,
+  validateOriginRequestTarget,
+  validateOutboundUrl,
+} from '@/server/security/validation';
 
 export interface GatewayServerHandle {
   server: http.Server;
@@ -88,7 +94,47 @@ interface TrafficLogItem {
 }
 
 const MAX_LOG_QUEUE_SIZE = 2000;
+const MAX_LOG_QUEUE_BYTES = 16 * 1024 * 1024; // 16 MiB bound
+const MAX_ACTIVE_CONNECTIONS = 512;
+const MAX_RATE_BUCKET_ENTRIES = 10_000;
+const MAX_WEBHOOK_BYTES = 256 * 1024;
+const STRIPE_TOLERANCE_SECONDS = 300; // 5-minute replay protection
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneRateBuckets(now: number): void {
+  if (rateBuckets.size < 512) return;
+  for (const [k, v] of rateBuckets) {
+    if (v.resetAt <= now) rateBuckets.delete(k);
+  }
+  while (rateBuckets.size >= MAX_RATE_BUCKET_ENTRIES) {
+    const oldest = rateBuckets.keys().next().value;
+    if (oldest === undefined) break;
+    rateBuckets.delete(oldest);
+  }
+}
+
+function estimateLogItemBytes(item: TrafficLogItem): number {
+  return (
+    (item.reqBodyBuffer?.length ?? 0) +
+    (item.respBodyBuffer?.length ?? 0) +
+    item.sanitizedRequestHeaders.length +
+    (item.sanitizedResponseHeaders?.length ?? 0) +
+    512
+  );
+}
+
+function resolveTrustedClientIp(req: http.IncomingMessage): string {
+  const socketIp = (req.socket.remoteAddress || '127.0.0.1').replace(/^::ffff:/, '');
+  // Only trust CF-Connecting-IP / X-Forwarded-For when received from a trusted loopback connector
+  if (isLoopbackIp(socketIp)) {
+    const cfIp = req.headers['cf-connecting-ip'];
+    const raw = Array.isArray(cfIp) ? cfIp[0] : cfIp;
+    if (raw && net.isIP(raw.trim())) {
+      return raw.trim();
+    }
+  }
+  return socketIp;
+}
 
 function matchRoute(
   routes: Array<typeof gatewayRoutes.$inferSelect>,
@@ -131,27 +177,48 @@ function verifyWebhookSignature(
   headerValue: string | undefined,
   secret: string,
   rawBody: Buffer,
-): boolean {
-  if (!provider || provider === 'none') return true;
-  if (!headerValue) return false;
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  nowMs = Date.now(),
+): { valid: boolean; reason?: string } {
+  if (!provider || provider === 'none') return { valid: true };
+  if (!secret) return { valid: false, reason: 'Webhook signing secret is not configured.' };
+  if (!headerValue || !headerValue.trim()) return { valid: false, reason: 'Missing webhook signature header.' };
+
   if (provider === 'github') {
-    const candidate = headerValue.replace(/^sha256=/, '');
-    return constantTimeEqual(candidate, expected);
+    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    const candidate = headerValue.trim().replace(/^sha256=/i, '');
+    return constantTimeEqual(candidate, expected)
+      ? { valid: true }
+      : { valid: false, reason: 'Invalid GitHub HMAC signature.' };
   }
+
   if (provider === 'stripe') {
     const parts = Object.fromEntries(
       headerValue.split(',').map((p) => {
-        const [k, v] = p.split('=');
-        return [k?.trim() ?? '', v?.trim() ?? ''];
+        const idx = p.indexOf('=');
+        return idx >= 0
+          ? [p.slice(0, idx).trim(), p.slice(idx + 1).trim()]
+          : [p.trim(), ''];
       }),
     );
-    if (!parts.t || !parts.v1) return false;
+    if (!parts.t || !parts.v1 || !/^\d+$/.test(parts.t)) {
+      return { valid: false, reason: 'Malformed Stripe signature header.' };
+    }
+    const tsSeconds = Number(parts.t);
+    const ageSeconds = Math.abs(Math.floor(nowMs / 1000) - tsSeconds);
+    if (ageSeconds > STRIPE_TOLERANCE_SECONDS) {
+      return { valid: false, reason: `Stripe signature timestamp outside tolerance (${ageSeconds}s).` };
+    }
     const signed = `${parts.t}.${rawBody.toString('utf8')}`;
     const stripeExpected = crypto.createHmac('sha256', secret).update(signed).digest('hex');
-    return constantTimeEqual(parts.v1, stripeExpected);
+    return constantTimeEqual(parts.v1, stripeExpected)
+      ? { valid: true }
+      : { valid: false, reason: 'Invalid Stripe HMAC signature.' };
   }
-  return constantTimeEqual(headerValue, expected);
+
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  return constantTimeEqual(headerValue.trim(), expected)
+    ? { valid: true }
+    : { valid: false, reason: 'Invalid HMAC-SHA256 signature.' };
 }
 
 function headersObjToSimple(
@@ -161,8 +228,8 @@ function headersObjToSimple(
 }
 
 function stripHopByHop(headers: http.OutgoingHttpHeaders): http.OutgoingHttpHeaders {
-  const result: http.OutgoingHttpHeaders = { ...headers };
-  const hopByHop = [
+  const result: http.OutgoingHttpHeaders = {};
+  const hopByHop = new Set([
     'connection',
     'keep-alive',
     'proxy-authenticate',
@@ -170,9 +237,21 @@ function stripHopByHop(headers: http.OutgoingHttpHeaders): http.OutgoingHttpHead
     'te',
     'trailer',
     'transfer-encoding',
-  ];
-  for (const h of hopByHop) {
-    delete result[h];
+    'upgrade',
+  ]);
+  // RFC 7230: also strip any header names listed inside the Connection header
+  const connHeader = headers.connection;
+  if (connHeader) {
+    const connStr = Array.isArray(connHeader) ? connHeader.join(',') : String(connHeader);
+    for (const token of connStr.split(',')) {
+      const cleaned = token.trim().toLowerCase();
+      if (cleaned) hopByHop.add(cleaned);
+    }
+  }
+  for (const [k, v] of Object.entries(headers)) {
+    if (v === undefined) continue;
+    if (hopByHop.has(k.toLowerCase())) continue;
+    result[k] = v;
   }
   return result;
 }
@@ -190,7 +269,9 @@ export function createGatewayServer(options: {
   let activeConnections = 0;
   let totalRequests = 0;
   let droppedLogs = 0;
+  let logQueueBytes = 0;
   const logQueue: TrafficLogItem[] = [];
+  const openUpgradeSockets = new Set<net.Socket>();
   let flushing = false;
   let routeCache: Array<typeof gatewayRoutes.$inferSelect> = [];
   let routeCacheTime = 0;
@@ -210,11 +291,13 @@ export function createGatewayServer(options: {
   }
 
   function enqueueLog(item: TrafficLogItem): void {
-    if (logQueue.length >= MAX_LOG_QUEUE_SIZE) {
+    const itemBytes = estimateLogItemBytes(item);
+    if (logQueue.length >= MAX_LOG_QUEUE_SIZE || logQueueBytes + itemBytes > MAX_LOG_QUEUE_BYTES) {
       droppedLogs += 1;
       return;
     }
     logQueue.push(item);
+    logQueueBytes += itemBytes;
     if (!flushing) {
       setImmediate(flushLogs);
     }
@@ -225,6 +308,9 @@ export function createGatewayServer(options: {
     flushing = true;
     try {
       const batch = logQueue.splice(0, 50);
+      for (const item of batch) {
+        logQueueBytes = Math.max(0, logQueueBytes - estimateLogItemBytes(item));
+      }
       const { db } = ensureDatabaseReady();
       for (const item of batch) {
         try {
@@ -349,6 +435,7 @@ export function createGatewayServer(options: {
       if (rule.protectionType === 'rate_limit' && rule.rateLimitPerMinute) {
         const key = `${hostname}:${clientIp}`;
         const now = Date.now();
+        pruneRateBuckets(now);
         const entry = rateBuckets.get(key);
         if (!entry || entry.resetAt <= now) {
           rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
@@ -438,34 +525,86 @@ export function createGatewayServer(options: {
 
     const chunks: Buffer[] = [];
     let totalBytes = 0;
-    const maxWebhookBytes = 256 * 1024;
     for await (const chunk of req) {
       const buf = chunk as Buffer;
       totalBytes += buf.length;
-      if (totalBytes <= maxWebhookBytes) chunks.push(buf);
+      if (totalBytes > MAX_WEBHOOK_BYTES) {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'PAYLOAD_TOO_LARGE', message: 'Webhook body exceeds maximum allowed size (256 KiB).' }));
+        req.destroy();
+        return;
+      }
+      chunks.push(buf);
     }
     const rawBody = Buffer.concat(chunks);
     const contentType = req.headers['content-type'] ?? null;
 
     let sigValid: boolean | null = null;
-    if (endpoint.signatureProvider && endpoint.signatureProvider !== 'none' && endpoint.encryptedSigningSecret) {
-      const secret = decryptSecret(endpoint.encryptedSigningSecret, {
-        aad: `webhook_endpoints:${endpoint.id}`,
-      });
-      const sigHeader = req.headers[(endpoint.signatureHeader || 'x-webhook-signature').toLowerCase()];
-      sigValid = verifyWebhookSignature(
-        endpoint.signatureProvider,
-        Array.isArray(sigHeader) ? sigHeader[0] : sigHeader,
-        secret,
-        rawBody,
-      );
+    let sigRejectReason: string | null = null;
+    const requiresSig = Boolean(endpoint.signatureProvider && endpoint.signatureProvider !== 'none');
+
+    if (requiresSig) {
+      if (!endpoint.encryptedSigningSecret) {
+        sigValid = false;
+        sigRejectReason = 'Signing secret is missing for configured signature verification.';
+      } else {
+        const secret = decryptSecret(endpoint.encryptedSigningSecret, {
+          aad: `webhook_endpoints:${endpoint.id}`,
+        });
+        const sigHeaderName = (
+          endpoint.signatureHeader ||
+          (endpoint.signatureProvider === 'github'
+            ? 'x-hub-signature-256'
+            : endpoint.signatureProvider === 'stripe'
+              ? 'stripe-signature'
+              : 'x-webhook-signature')
+        ).toLowerCase();
+        const sigHeader = req.headers[sigHeaderName];
+        const verification = verifyWebhookSignature(
+          endpoint.signatureProvider,
+          Array.isArray(sigHeader) ? sigHeader[0] : sigHeader,
+          secret,
+          rawBody,
+        );
+        sigValid = verification.valid;
+        sigRejectReason = verification.reason ?? null;
+      }
     }
 
     const sanitizedHeaders = redactHeaders(headersObjToSimple(req.headers));
     const sanitizedQuery = redactQueryParams(parsedUrl.searchParams);
     const sanitizedBodyObj = redactBodyByContentType(rawBody.toString('utf8'), contentType);
 
-    // Optional forwarding to authorized local targets
+    // CRITICAL: Enforce signature verification BEFORE any forwarding or downstream side effects
+    if (requiresSig && sigValid !== true) {
+      db.insert(webhookEvents)
+        .values({
+          id: crypto.randomUUID(),
+          endpointId: endpoint.id,
+          method: req.method || 'POST',
+          sanitizedHeaders: JSON.stringify(sanitizedHeaders),
+          sanitizedQuery: JSON.stringify(sanitizedQuery),
+          sanitizedBody: sanitizedBodyObj.body,
+          contentType,
+          sizeBytes: totalBytes,
+          signatureValid: false,
+          forwardedStatus: 'skipped',
+          forwardedResponseCode: null,
+          forwardedError: sigRejectReason || 'Webhook signature verification failed.',
+          sourceIp: clientIp,
+        })
+        .run();
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: 'INVALID_WEBHOOK_SIGNATURE',
+          message: sigRejectReason || 'Webhook signature verification failed.',
+        }),
+      );
+      return;
+    }
+
+    // Optional forwarding strictly to validated local/private targets (no metadata, no redirects)
     const rules = db
       .select()
       .from(webhookForwardingRules)
@@ -479,24 +618,27 @@ export function createGatewayServer(options: {
 
     for (const rule of rules) {
       try {
-        const target = new URL(rule.targetUrl);
-        if (!isPrivateIp(target.hostname) && target.hostname !== 'localhost') {
-          throw new Error('Webhook forwarding targets must be local/private development origins.');
-        }
+        const validatedTarget = await validateOutboundUrl(rule.targetUrl, {
+          allowLoopback: true,
+          allowPrivate: true,
+          allowExternal: false,
+          resolveDns: true,
+        });
         const fwdHeaders: Record<string, string> = {
           'Content-Type': contentType || 'application/json',
         };
         if (rule.preserveHeaders) {
           for (const [k, v] of Object.entries(req.headers)) {
-            if (['host', 'content-length', 'connection'].includes(k.toLowerCase())) continue;
-            if (typeof v === 'string') fwdHeaders[k] = v;
+            if (['host', 'content-length', 'connection', 'transfer-encoding'].includes(k.toLowerCase())) continue;
+            if (typeof v === 'string' && !/[\r\n\0]/.test(v)) fwdHeaders[k] = v;
           }
         }
-        const fwdRes = await fetch(target.toString(), {
+        const fwdRes = await fetch(validatedTarget.url.toString(), {
           method: req.method || 'POST',
           headers: fwdHeaders,
           body: rawBody,
-          signal: AbortSignal.timeout(rule.timeoutMs),
+          redirect: 'manual',
+          signal: AbortSignal.timeout(Math.min(Math.max(rule.timeoutMs, 500), 30_000)),
         });
         forwardedResponseCode = fwdRes.status;
         if (fwdRes.ok) {
@@ -553,6 +695,12 @@ export function createGatewayServer(options: {
   }
 
   const server = http.createServer(async (req, res) => {
+    if (activeConnections >= MAX_ACTIVE_CONNECTIONS) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVICE_UNAVAILABLE', message: 'Gateway connection limit reached.' }));
+      return;
+    }
+
     totalRequests += 1;
     activeConnections += 1;
     const reqStartMs = performance.now();
@@ -565,33 +713,54 @@ export function createGatewayServer(options: {
     };
     res.once('close', cleanupConn);
 
-    const rawUrl = req.url || '/';
-    const reqHostHeader = req.headers.host || 'localhost';
-    const hostOnly = (reqHostHeader.split(':')[0] || 'localhost').toLowerCase();
-    const parsedUrl = new URL(rawUrl, `http://${reqHostHeader}`);
+    try {
+      // Strictly reject absolute-form / protocol-relative / malformed request targets to prevent upstream override
+      const safeRawUrl = validateOriginRequestTarget(req.url);
+      if (!safeRawUrl) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_REQUEST_TARGET', message: 'Malformed or non-origin-form request target.' }));
+        return;
+      }
 
-    // Internal gateway health endpoint
-    if (parsedUrl.pathname === '/__hqx_health') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'ok',
-          service: 'connect-gateway',
-          activeConnections,
-          totalRequests,
-          droppedLogs,
-        }),
-      );
-      return;
-    }
+      const reqHostHeader = req.headers.host || 'localhost';
+      if (/[\r\n\0]/.test(reqHostHeader)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_HOST', message: 'Malformed Host header.' }));
+        return;
+      }
+      const hostOnly = (reqHostHeader.split(':')[0] || 'localhost').toLowerCase();
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(safeRawUrl, 'http://gateway.local');
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_REQUEST_TARGET', message: 'Unparseable request target.' }));
+        return;
+      }
 
-    // Internal webhook receiver endpoint
-    if (parsedUrl.pathname.startsWith('/__hqx_webhook/')) {
-      const slug = parsedUrl.pathname.slice('/__hqx_webhook/'.length).split('/')[0] || '';
-      const clientIp = req.socket.remoteAddress || '127.0.0.1';
-      await handleWebhookRequest(slug, req, res, parsedUrl, clientIp);
-      return;
-    }
+      const clientIp = resolveTrustedClientIp(req);
+
+      // Internal gateway health endpoint
+      if (parsedUrl.pathname === '/__hqx_health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            status: 'ok',
+            service: 'connect-gateway',
+            activeConnections,
+            totalRequests,
+            droppedLogs,
+          }),
+        );
+        return;
+      }
+
+      // Internal webhook receiver endpoint
+      if (parsedUrl.pathname.startsWith('/__hqx_webhook/')) {
+        const slug = parsedUrl.pathname.slice('/__hqx_webhook/'.length).split('/')[0] || '';
+        await handleWebhookRequest(slug, req, res, parsedUrl, clientIp);
+        return;
+      }
 
     const routes = loadRoutesCached();
     const matched = matchRoute(routes, reqHostHeader, parsedUrl.pathname);
@@ -651,56 +820,67 @@ export function createGatewayServer(options: {
       return;
     }
 
-    const clientIp = (req.socket.remoteAddress || '127.0.0.1').replace(/^::ffff:/, '');
-    const protection = await checkEndpointProtection(matched.publicHostname, req, parsedUrl, clientIp);
-    if (!protection.allowed) {
-      res.writeHead(protection.status, {
-        'Content-Type': 'application/json',
-        ...(protection.headers ?? {}),
-      });
-      res.end(JSON.stringify({ error: protection.message }));
-      return;
-    }
+      const protection = await checkEndpointProtection(matched.publicHostname, req, parsedUrl, clientIp);
+      if (!protection.allowed) {
+        res.writeHead(protection.status, {
+          'Content-Type': 'application/json',
+          ...(protection.headers ?? {}),
+        });
+        res.end(JSON.stringify({ error: protection.message }));
+        return;
+      }
 
-    const policy = matched.trafficLoggingEnabled
-      ? getEffectiveCapturePolicy(matched.capturePolicyId)
-      : null;
-    const extraHeaders = policy ? (JSON.parse(policy.sensitiveHeaderNamesJson || '[]') as string[]) : [];
-    const extraFields = policy ? (JSON.parse(policy.sensitiveFieldNamesJson || '[]') as string[]) : [];
-    const captureReq = shouldCaptureBody(policy, 'request', parsedUrl.pathname, req.method || 'GET');
-    const maxReqBytes = policy?.maxRequestBodyBytes ?? 65536;
-    const maxRespBytes = policy?.maxResponseBodyBytes ?? 65536;
+      const policy = matched.trafficLoggingEnabled
+        ? getEffectiveCapturePolicy(matched.capturePolicyId)
+        : null;
+      const extraHeaders = policy ? (JSON.parse(policy.sensitiveHeaderNamesJson || '[]') as string[]) : [];
+      const extraFields = policy ? (JSON.parse(policy.sensitiveFieldNamesJson || '[]') as string[]) : [];
+      const captureReq = shouldCaptureBody(policy, 'request', parsedUrl.pathname, req.method || 'GET');
+      const maxReqBytes = policy?.maxRequestBodyBytes ?? 65536;
+      const maxRespBytes = policy?.maxResponseBodyBytes ?? 65536;
 
-    const reqBodyChunks: Buffer[] = [];
-    let reqCapturedLen = 0;
-    let reqTotalBytes = 0;
-    let reqTruncated = false;
+      const reqBodyChunks: Buffer[] = [];
+      let reqCapturedLen = 0;
+      let reqTotalBytes = 0;
+      let reqTruncated = false;
 
-    const originUrlObj = new URL(rawUrl, matched.originUrl);
-    const isHttpsOrigin = originUrlObj.protocol === 'https:';
-    const transport = isHttpsOrigin ? https : http;
+      // Enforce configured origin protocol, hostname, and port strictly (never derived from incoming request URL)
+      const originUrlObj = new URL(matched.originUrl);
+      if (originUrlObj.protocol !== 'http:' && originUrlObj.protocol !== 'https:') {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_ORIGIN_PROTOCOL', message: 'Gateway origins must use http or https.' }));
+        return;
+      }
+      if (isCloudMetadataIp(originUrlObj.hostname)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'ORIGIN_BLOCKED', message: 'Cloud metadata origins are blocked.' }));
+        return;
+      }
+      const isHttpsOrigin = originUrlObj.protocol === 'https:';
+      const transport = isHttpsOrigin ? https : http;
+      const upstreamPath = `${parsedUrl.pathname}${parsedUrl.search}`;
 
-    const forwardHeaders: http.OutgoingHttpHeaders = stripHopByHop({ ...req.headers });
-    if (matched.originHostHeader) {
-      forwardHeaders.host = matched.originHostHeader;
-    } else if (!matched.preserveHostHeader) {
-      forwardHeaders.host = originUrlObj.host;
-    }
+      const forwardHeaders: http.OutgoingHttpHeaders = stripHopByHop({ ...req.headers });
+      if (matched.originHostHeader) {
+        forwardHeaders.host = matched.originHostHeader;
+      } else if (!matched.preserveHostHeader) {
+        forwardHeaders.host = originUrlObj.host;
+      }
 
-    let ttfbMs: number | null = null;
-    let logged = false;
+      let ttfbMs: number | null = null;
+      let logged = false;
 
-    const proxyReq = transport.request(
-      {
-        protocol: originUrlObj.protocol,
-        hostname: originUrlObj.hostname,
-        port: originUrlObj.port || (isHttpsOrigin ? 443 : 80),
-        path: `${originUrlObj.pathname}${originUrlObj.search}`,
-        method: req.method,
-        headers: forwardHeaders,
-        timeout: matched.requestTimeoutMs,
-        ...(isHttpsOrigin ? { rejectUnauthorized: matched.verifyOriginTls } : {}),
-      },
+      const proxyReq = transport.request(
+        {
+          protocol: originUrlObj.protocol,
+          hostname: originUrlObj.hostname,
+          port: originUrlObj.port || (isHttpsOrigin ? 443 : 80),
+          path: upstreamPath,
+          method: req.method,
+          headers: forwardHeaders,
+          timeout: matched.requestTimeoutMs,
+          ...(isHttpsOrigin ? { rejectUnauthorized: matched.verifyOriginTls } : {}),
+        },
       (proxyRes) => {
         ttfbMs = Number((performance.now() - reqStartMs).toFixed(2));
         const statusCode = proxyRes.statusCode ?? 502;
@@ -940,45 +1120,137 @@ export function createGatewayServer(options: {
     req.on('aborted', () => {
       proxyReq.destroy();
     });
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'GATEWAY_ERROR', message: (err as Error).message || 'Internal gateway error.' }));
+      } else {
+        res.end();
+      }
+    }
   });
 
-  // WebSocket upgrade tunneling
-  server.on('upgrade', (req, socket, head) => {
-    const reqHostHeader = req.headers.host || 'localhost';
-    const parsedUrl = new URL(req.url || '/', `http://${reqHostHeader}`);
-    const matched = matchRoute(loadRoutesCached(), reqHostHeader, parsedUrl.pathname);
-
-    if (!matched || !matched.websocketEnabled) {
-      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
-      socket.destroy();
-      return;
-    }
-
-    const origin = new URL(matched.originUrl);
-    const targetPort = Number(origin.port) || (origin.protocol === 'https:' ? 443 : 80);
-    const upstream = net.connect(targetPort, origin.hostname, () => {
-      const headerLines = [`${req.method} ${parsedUrl.pathname}${parsedUrl.search} HTTP/${req.httpVersion}`];
-      for (const [k, v] of Object.entries(req.headers)) {
-        if (v === undefined) continue;
-        if (Array.isArray(v)) {
-          for (const item of v) headerLines.push(`${k}: ${item}`);
-        } else {
-          headerLines.push(`${k}: ${v}`);
+  // WebSocket upgrade tunneling with full security, authorization, and TLS parity
+  server.on('upgrade', async (req, socket, head) => {
+    const netSocket = socket as net.Socket;
+    const rejectUpgrade = (status: number, reason: string, extraHeaders: Record<string, string> = {}) => {
+      if (!netSocket.destroyed) {
+        const lines = [`HTTP/1.1 ${status} ${reason}`, 'Connection: close'];
+        for (const [k, v] of Object.entries(extraHeaders)) {
+          if (!/[\r\n\0]/.test(k) && !/[\r\n\0]/.test(v)) lines.push(`${k}: ${v}`);
         }
+        lines.push('', '');
+        netSocket.write(lines.join('\r\n'));
+        netSocket.destroy();
       }
-      headerLines.push('', '');
-      upstream.write(headerLines.join('\r\n'));
-      if (head.length > 0) upstream.write(head);
-      socket.pipe(upstream);
-      upstream.pipe(socket);
-    });
+    };
 
-    upstream.on('error', () => {
-      socket.destroy();
-    });
-    socket.on('error', () => {
-      upstream.destroy();
-    });
+    try {
+      if (activeConnections >= MAX_ACTIVE_CONNECTIONS) {
+        rejectUpgrade(503, 'Service Unavailable');
+        return;
+      }
+
+      const safeRawUrl = validateOriginRequestTarget(req.url);
+      if (!safeRawUrl) {
+        rejectUpgrade(400, 'Bad Request');
+        return;
+      }
+
+      const reqHostHeader = req.headers.host || 'localhost';
+      if (/[\r\n\0]/.test(reqHostHeader)) {
+        rejectUpgrade(400, 'Bad Request');
+        return;
+      }
+
+      const parsedUrl = new URL(safeRawUrl, 'http://gateway.local');
+      const matched = matchRoute(loadRoutesCached(), reqHostHeader, parsedUrl.pathname);
+      if (!matched || !matched.websocketEnabled) {
+        rejectUpgrade(404, 'Not Found');
+        return;
+      }
+
+      const clientIp = resolveTrustedClientIp(req);
+      const protection = await checkEndpointProtection(matched.publicHostname, req, parsedUrl, clientIp);
+      if (!protection.allowed) {
+        rejectUpgrade(
+          protection.status,
+          protection.status === 401 ? 'Unauthorized' : protection.status === 429 ? 'Too Many Requests' : 'Forbidden',
+          protection.headers,
+        );
+        return;
+      }
+
+      const origin = new URL(matched.originUrl);
+      if (origin.protocol !== 'http:' && origin.protocol !== 'https:') {
+        rejectUpgrade(502, 'Bad Gateway');
+        return;
+      }
+      if (isCloudMetadataIp(origin.hostname)) {
+        rejectUpgrade(403, 'Forbidden');
+        return;
+      }
+
+      const isTls = origin.protocol === 'https:';
+      const targetPort = Number(origin.port) || (isTls ? 443 : 80);
+
+      const onConnected = (upstream: net.Socket) => {
+        openUpgradeSockets.add(netSocket);
+        openUpgradeSockets.add(upstream);
+        const cleanup = () => {
+          openUpgradeSockets.delete(netSocket);
+          openUpgradeSockets.delete(upstream);
+        };
+        netSocket.once('close', cleanup);
+        upstream.once('close', cleanup);
+
+        const headerLines = [`GET ${parsedUrl.pathname}${parsedUrl.search} HTTP/${req.httpVersion}`];
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (v === undefined) continue;
+          if (/[\r\n\0]/.test(k)) continue;
+          const values = Array.isArray(v) ? v : [v];
+          for (const item of values) {
+            if (/[\r\n\0]/.test(item)) continue;
+            if (k.toLowerCase() === 'host' && !matched.preserveHostHeader && !matched.originHostHeader) {
+              headerLines.push(`host: ${origin.host}`);
+            } else if (k.toLowerCase() === 'host' && matched.originHostHeader) {
+              headerLines.push(`host: ${matched.originHostHeader}`);
+            } else {
+              headerLines.push(`${k}: ${item}`);
+            }
+          }
+        }
+        headerLines.push('', '');
+        upstream.write(headerLines.join('\r\n'));
+        if (head.length > 0) upstream.write(head);
+        netSocket.pipe(upstream);
+        upstream.pipe(netSocket);
+      };
+
+      const upstream: net.Socket = isTls
+        ? tls.connect({
+            host: origin.hostname,
+            port: targetPort,
+            servername: net.isIP(origin.hostname) ? undefined : origin.hostname,
+            rejectUnauthorized: matched.verifyOriginTls,
+          })
+        : net.connect({ host: origin.hostname, port: targetPort });
+
+      upstream.setTimeout(Math.max(matched.requestTimeoutMs, 60_000));
+      upstream.once('timeout', () => {
+        upstream.destroy();
+        netSocket.destroy();
+      });
+      upstream.once(isTls ? 'secureConnect' : 'connect', () => onConnected(upstream));
+      upstream.on('error', () => {
+        rejectUpgrade(502, 'Bad Gateway');
+      });
+      netSocket.on('error', () => {
+        upstream.destroy();
+      });
+    } catch {
+      rejectUpgrade(500, 'Internal Server Error');
+    }
   });
 
   let heartbeatTimer: NodeJS.Timeout | undefined;
@@ -1011,6 +1283,14 @@ export function createGatewayServer(options: {
     getStats: () => ({ activeConnections, totalRequests, droppedLogs }),
     close: async () => {
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      for (const s of openUpgradeSockets) {
+        try {
+          s.destroy();
+        } catch {
+          // ignore
+        }
+      }
+      openUpgradeSockets.clear();
       flushLogs();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

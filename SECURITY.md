@@ -1,5 +1,13 @@
 # Connect — Security Policy & Architecture
 
+## v1.3.0 Security Hardening Summary
+
+- **Reverse proxy isolation:** Incoming request targets must be origin-form (`validateOriginRequestTarget`); absolute-form/protocol-relative/CRLF/backslash targets are rejected with HTTP `400`. Configured origin protocol/host/port are enforced strictly and cloud metadata IPs are blocked.
+- **Endpoint-aware secret redaction:** `redactCloudflarePayload()` redacts raw string `result` tokens returned by `/cfd_tunnel/:id/token` and token/secret fields on tunnel create & OAuth endpoints. `scrubLeakedApiRequestLogs()` runs automatically on worker startup to remediate any historically exposed plaintext tokens without altering credentials.
+- **Webhook enforcement:** Signature verification (HMAC-SHA256, GitHub, Stripe with ±300s timestamp replay tolerance) is strictly enforced **before** forwarding or side effects; invalid/missing/expired signatures return HTTP `401`. Forwarding destinations are validated via `validateOutboundUrl()`, signing secrets are required when verification is enabled, and webhook payloads are capped at `256 KiB` (`413`).
+- **WebSocket parity:** Upgrade requests pass target validation, `checkEndpointProtection()` (Basic auth, IP allowlist, rate limit, signed links), TLS (`tls.connect` with `verifyOriginTls`) for `https:`/`wss:` upstreams, CRLF header stripping, idle timeouts, and graceful socket cleanup.
+- **Auth, RBAC, CSRF, CSP & SSE:** Atomic recovery-code consumption and TOTP replay-counter updates; bounded in-memory login rate limiter; IPv6-safe Host & Origin validation; CSRF protection on `/api/auth/logout`; production CSP without `'unsafe-eval'`; `projects.execute` RBAC on `/api/devtools` mutations and `/api/traffic` replay; `settings.manage` on `/api/observability` mutations; SQL `LIKE` escaping; SSE cursor pagination with per-tick session revalidation.
+
 ## Security Controls Implemented
 
 1. **Authentication & Session Security**

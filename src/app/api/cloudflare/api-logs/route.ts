@@ -2,6 +2,7 @@ import { and, desc, eq, like, sql } from 'drizzle-orm';
 import { jsonOk, requireAuth } from '@/server/auth/http';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import { apiRequestAttempts, apiRequestLogs } from '@/server/database/schema';
+import { escapeSqlLikePattern } from '@/server/security/validation';
 
 export const runtime = 'nodejs';
 
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
   const conditions = [];
   if (status && status !== 'all') conditions.push(eq(apiRequestLogs.status, status));
   if (method && method !== 'all') conditions.push(eq(apiRequestLogs.method, method.toUpperCase()));
-  if (search) conditions.push(like(apiRequestLogs.endpoint, `%${search}%`));
+  if (search) conditions.push(like(apiRequestLogs.endpoint, `%${escapeSqlLikePattern(search)}%`));
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const rows = db

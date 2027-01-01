@@ -217,28 +217,58 @@ export async function validateOutboundUrl(
   return { url: parsed, resolvedIps: ips };
 }
 
+/**
+ * Validates that an incoming HTTP proxy request target is origin-form only
+ * (starts with single "/", no protocol, no authority override, no backslash/CRLF/NUL).
+ */
+export function validateOriginRequestTarget(rawUrl: string | undefined | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  if (!rawUrl.startsWith('/') || rawUrl.startsWith('//')) return null;
+  if (rawUrl.includes('\\') || /[\r\n\0]/.test(rawUrl)) return null;
+  return rawUrl;
+}
+
+function parseHostHeaderHostname(hostHeader: string): string | null {
+  const trimmed = hostHeader.trim();
+  if (!trimmed || /[\s\\/@]/.test(trimmed)) return null;
+  try {
+    // URL parser correctly handles IPv6 brackets like [::1]:3080 as well as host:port
+    const parsed = new URL(`http://${trimmed}`);
+    return parsed.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export function isAllowedLocalHostHeader(hostHeader: string | null | undefined, extraHosts?: string[]): boolean {
   if (!hostHeader) return false;
-  const host = hostHeader.split(':')[0]?.toLowerCase() ?? '';
+  const host = parseHostHeaderHostname(hostHeader);
+  if (!host) return false;
   if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') {
     return true;
   }
-  if (extraHosts?.some((h) => h.toLowerCase() === host)) return true;
+  if (extraHosts?.some((h) => h.trim().toLowerCase() === host)) return true;
   return false;
 }
 
 export function isSafeRedirectOrigin(
   originHeader: string | null | undefined,
   expectedHostHeader: string | null | undefined,
+  extraHosts?: string[],
 ): boolean {
   if (!originHeader) return true; // non-browser clients often omit Origin
   try {
     const originUrl = new URL(originHeader);
-    if (expectedHostHeader && originUrl.host.toLowerCase() === expectedHostHeader.toLowerCase()) {
+    if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') return false;
+    if (expectedHostHeader && originUrl.host.toLowerCase() === expectedHostHeader.trim().toLowerCase()) {
       return true;
     }
     const originHost = originUrl.hostname.toLowerCase();
-    return originHost === 'localhost' || originHost === '127.0.0.1' || originHost === '::1';
+    if (originHost === 'localhost' || originHost === '127.0.0.1' || originHost === '[::1]' || originHost === '::1') {
+      return true;
+    }
+    if (extraHosts?.some((h) => h.trim().toLowerCase() === originHost)) return true;
+    return false;
   } catch {
     return false;
   }

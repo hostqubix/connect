@@ -1,5 +1,6 @@
-import { desc, gt } from 'drizzle-orm';
-import { requireAuth } from '@/server/auth/http';
+import { and, asc, eq, gt, or } from 'drizzle-orm';
+import { getSessionFromRequest, requireAuth } from '@/server/auth/http';
+import { hasPermission } from '@/server/auth/service';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import { trafficRequests } from '@/server/database/schema';
 
@@ -11,7 +12,8 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
 
   const encoder = new TextEncoder();
-  let lastSeenIso = new Date(Date.now() - 5000).toISOString();
+  let lastSeenCreatedAt = new Date(Date.now() - 5000).toISOString();
+  let lastSeenId = '';
   let closed = false;
 
   const stream = new ReadableStream({
@@ -25,6 +27,17 @@ export async function GET(req: Request) {
         }
       };
 
+      const closeStream = (timer: NodeJS.Timeout) => {
+        if (closed) return;
+        closed = true;
+        clearInterval(timer);
+        try {
+          controller.close();
+        } catch {
+          // ignore
+        }
+      };
+
       send('connected', { timestamp: new Date().toISOString() });
 
       const timer = setInterval(() => {
@@ -32,8 +45,25 @@ export async function GET(req: Request) {
           clearInterval(timer);
           return;
         }
+
+        // Revalidate session authorization on every tick so revoked/expired sessions stop receiving traffic
+        const currentSession = getSessionFromRequest(req);
+        if (!currentSession || !hasPermission(currentSession.user, 'traffic.metadata.view')) {
+          send('unauthorized', { message: 'Session expired or permission revoked.' });
+          closeStream(timer);
+          return;
+        }
+
         try {
           const { db } = ensureDatabaseReady();
+          // Ascending cursor pagination on (createdAt, id) prevents skipping events during bursts
+          const cursorFilter = lastSeenId
+            ? or(
+                gt(trafficRequests.createdAt, lastSeenCreatedAt),
+                and(eq(trafficRequests.createdAt, lastSeenCreatedAt), gt(trafficRequests.id, lastSeenId)),
+              )
+            : gt(trafficRequests.createdAt, lastSeenCreatedAt);
+
           const rows = db
             .select({
               id: trafficRequests.id,
@@ -48,31 +78,25 @@ export async function GET(req: Request) {
               createdAt: trafficRequests.createdAt,
             })
             .from(trafficRequests)
-            .where(gt(trafficRequests.createdAt, lastSeenIso))
-            .orderBy(desc(trafficRequests.createdAt))
-            .limit(25)
+            .where(cursorFilter)
+            .orderBy(asc(trafficRequests.createdAt), asc(trafficRequests.id))
+            .limit(50)
             .all();
 
           if (rows.length > 0) {
-            lastSeenIso = rows[0]!.createdAt;
-            send('requests', rows.reverse());
+            const newest = rows[rows.length - 1]!;
+            lastSeenCreatedAt = newest.createdAt;
+            lastSeenId = newest.id;
+            send('requests', rows);
           } else {
             send('ping', { ts: Date.now() });
           }
         } catch {
-          // ignore transient lock
+          // ignore transient SQLite lock
         }
       }, 1500);
 
-      req.signal.addEventListener('abort', () => {
-        closed = true;
-        clearInterval(timer);
-        try {
-          controller.close();
-        } catch {
-          // ignore
-        }
-      });
+      req.signal.addEventListener('abort', () => closeStream(timer));
     },
   });
 

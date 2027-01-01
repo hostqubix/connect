@@ -276,3 +276,85 @@ export function redactBodyByContentType(
     omittedReason: 'unsupported_content_type',
   };
 }
+
+const SENSITIVE_CF_ENDPOINT_PATTERNS = [
+  /\/cfd_tunnel\/[^/]+\/token(?:\/|$|\?)/i,
+  /\/oauth2?\/token(?:\/|$|\?)/i,
+  /\/oauth2?\/revoke(?:\/|$|\?)/i,
+  /\/credentials(?:\/|$|\?)/i,
+  /\/tokens\/create(?:\/|$|\?)/i,
+];
+
+const SENSITIVE_CF_OPERATIONS = new Set([
+  'tunnels.get_token',
+  'tunnels.rotate_token',
+  'tunnels.create',
+  'e2e.get_token',
+  'e2e.create_tunnel',
+  'oauth.token_exchange',
+  'oauth.token_refresh',
+  'oauth.token_revoke',
+]);
+
+export function isSensitiveCloudflareEndpoint(endpoint: string, operation?: string): boolean {
+  if (operation && SENSITIVE_CF_OPERATIONS.has(operation)) return true;
+  return SENSITIVE_CF_ENDPOINT_PATTERNS.some((rx) => rx.test(endpoint));
+}
+
+/**
+ * Endpoint-aware and operation-aware redaction for Cloudflare API payloads.
+ * Crucially redacts raw string `result` values returned by connector token endpoints
+ * (e.g. GET /accounts/:id/cfd_tunnel/:id/token -> { result: "<base64-token>" }).
+ */
+export function redactCloudflarePayload(
+  value: unknown,
+  endpoint: string,
+  operation?: string,
+  options?: RedactionOptions,
+): unknown {
+  if (value === null || value === undefined) return value;
+  const sensitiveEndpoint = isSensitiveCloudflareEndpoint(endpoint, operation);
+
+  if (sensitiveEndpoint && typeof value === 'string') {
+    return REDACTION_MARKER;
+  }
+
+  if (sensitiveEndpoint && typeof value === 'object' && !Array.isArray(value)) {
+    const obj = value as Record<string, unknown>;
+    const copy: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'result' && typeof v === 'string' && v.length > 0) {
+        copy[k] = REDACTION_MARKER;
+      } else if (
+        k === 'result' &&
+        v &&
+        typeof v === 'object' &&
+        !Array.isArray(v)
+      ) {
+        const resObj = { ...(v as Record<string, unknown>) };
+        for (const secretField of [
+          'token',
+          'tunnel_secret',
+          'value',
+          'secret',
+          'client_secret',
+          'access_token',
+          'refresh_token',
+          'id_token',
+        ]) {
+          if (secretField in resObj && resObj[secretField] !== null && resObj[secretField] !== undefined) {
+            resObj[secretField] = REDACTION_MARKER;
+          }
+        }
+        copy[k] = redactValue(resObj, options);
+      } else if (isSensitiveKey(k, options?.extraFieldNames)) {
+        copy[k] = REDACTION_MARKER;
+      } else {
+        copy[k] = redactValue(v, options);
+      }
+    }
+    return copy;
+  }
+
+  return redactValue(value, options);
+}

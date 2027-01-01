@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.3.0 — Security, Stability & Reliability Hardening
+
+- **Reverse proxy & SSRF hardening ([proxy.ts](src/server/gateway/proxy.ts), [validation.ts](src/server/security/validation.ts)):**
+  - Rejected absolute-form, protocol-relative, backslash, CRLF, and NUL request targets via `validateOriginRequestTarget()` so incoming URLs can never override configured upstream origins.
+  - Enforced strict configured origin protocol/host/port and blocked cloud metadata IPs.
+  - Implemented RFC 7230 `Connection`-header token hop-by-hop stripping, trusted-proxy client IP handling (only trusting `CF-Connecting-IP` from loopback), connection cap (`512`), bounded `rateBuckets` (max 10k entries), and byte+count bounded `logQueue` (2000 entries / 16 MiB).
+- **Endpoint-aware secret redaction & historical log scrub ([redaction.ts](src/server/security/redaction.ts), [client.ts](src/server/cloudflare/client.ts)):**
+  - Fixed plaintext Cloudflare tunnel connector token leakage in `api_request_logs` via `redactCloudflarePayload()` (redacts raw string `result` values on `/cfd_tunnel/:id/token` and token/secret fields on create/OAuth operations).
+  - Added `scrubLeakedApiRequestLogs()` invoked automatically on worker startup.
+  - Logged credential-resolution failures safely, added bounded streaming response reading (`10 MiB` cap), parsed both numeric and HTTP-date `Retry-After` headers, and made `recoverInterruptedApiLogs()` stale-aware (`120s`) so restarting workers never interrupt active `connect-web` requests.
+- **Webhook signature & replay enforcement ([proxy.ts](src/server/gateway/proxy.ts), [devtools/route.ts](src/app/api/devtools/route.ts)):**
+  - Enforced HMAC/GitHub/Stripe signature verification **before** any forwarding or downstream side effects (HTTP `401` on missing/invalid/expired signatures), added ±300s Stripe timestamp replay protection, enforced `413` body cap (`256 KiB`), validated forwarding destinations with `validateOutboundUrl()`, and required a signing secret when verification is enabled.
+- **WebSocket security & TLS parity ([proxy.ts](src/server/gateway/proxy.ts)):**
+  - Applied full target validation, `checkEndpointProtection()` (Basic auth, IP allowlist, rate limits, signed links), TLS (`tls.connect` with `verifyOriginTls`) for `https:`/`wss:` upstreams, CRLF header stripping, idle timeouts, and graceful socket cleanup on shutdown.
+- **Auth, RBAC, CSRF, CSP & SSE hardening ([service.ts](src/server/auth/service.ts), [http.ts](src/server/auth/http.ts), [logout/route.ts](src/app/api/auth/logout/route.ts), [next.config.ts](next.config.ts), [traffic/stream/route.ts](src/app/api/traffic/stream/route.ts)):**
+  - Made recovery-code consumption and TOTP replay-counter updates **atomic** single SQL statements.
+  - Bounded in-memory login rate-limit map (max 5000 entries + expiry pruning).
+  - Fixed IPv6 bracket parsing in `isAllowedLocalHostHeader()` and `extraHosts` support in `isSafeRedirectOrigin()`.
+  - Enforced CSRF & Host/Origin validation on `/api/auth/logout`; removed `'unsafe-eval'` from production CSP.
+  - Enforced `projects.execute` RBAC on `/api/devtools` mutations and `/api/traffic` replay, `settings.manage` on `/api/observability` mutations, redacted sensitive saved API request headers/bodies, and escaped SQL `LIKE` wildcards.
+  - Fixed SSE cursor pagination (`(createdAt, id)` ascending) to prevent skipped events and revalidated session/permissions on every SSE tick.
+- **Sync, tunnel lifecycle, worker, monitoring & backup reliability ([synchronization/engine.ts](src/server/synchronization/engine.ts), [tunnels/route.ts](src/app/api/cloudflare/tunnels/route.ts), [connections/route.ts](src/app/api/cloudflare/connections/route.ts), [jobs/queue.ts](src/server/jobs/queue.ts), [worker.ts](processes/worker.ts), [monitoring/engine.ts](src/server/monitoring/engine.ts), [maintenance.ts](src/server/storage/maintenance.ts)):**
+  - Added DB-backed synchronization leases (`sync_lease:<scope>`), non-destructive `tunnelHostnames` upserts preserving IDs/relationships, connector stop + token cleanup on connection disconnect, and skip-DNS-on-ingress-failure guard.
+  - Enforced worker lease ownership (`locked_by`) on job completion/failure/renewal, added retry backoff jitter, per-job execution timeouts, and marked unknown job types as `failed`.
+  - Prevented concurrent duplicate health checks per monitor.
+  - Added unique backup filenames (collision-safe), immediate `PRAGMA integrity_check` verification, and batched (`LIMIT 500`) retention cleanup.
+- **Security regression tests:** Added [v130-hardening.test.ts](tests/security/v130-hardening.test.ts) (7 tests). All 8 test files (44 tests) pass with 0 TS errors and 0 ESLint errors/warnings.
+
 ## 1.2.1 — Tunnel Error 1033 Fix, Connector Lifecycle & Flicker-Free Skeletons
 
 - **Root cause fixed (Error 1033):** `POST /api/cloudflare/tunnels` registered `cloudflared_services` as `stopped` without starting the local connector, and `/cloudflare/tunnels` had no Start/Stop/Restart connector controls. `POST /api/cloudflare/tunnels` now auto-starts the managed `cloudflared` connector (`autoStartConnector: true` by default) and returns `connectorStarted` / `connectorPid` / `connectorError` cleanly.
