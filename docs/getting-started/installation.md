@@ -205,9 +205,25 @@ git clone https://github.com/hostqubix/connect.git
 cd connect
 npm install
 npm run build
-node dist/cli/index.js --version
-node dist/cli/index.js doctor
 ```
+
+### Running the CLI in Dev Mode (`./connect`)
+
+On macOS and Linux, the repository includes an executable `./connect` wrapper so you can invoke CLI commands directly against your local checkout without installing globally:
+
+```bash
+./connect --version
+./connect doctor
+./connect start
+./connect logs
+./connect mail --help
+./connect clear --dry-run
+```
+
+- Works from any working directory (for example, `/path/to/connect/connect --version`) and through symlinks.
+- Automatically runs `npm run build:cli` if `dist/cli/index.js` has not been built yet. After editing TypeScript CLI files, run `npm run build:cli` to rebuild `dist/cli/index.js` and `dist/cli/tui.mjs`.
+- Excluded from the published npm package (global users run `connect` directly).
+- On Windows (or if you prefer calling Node directly), use `node dist/cli/index.js <command>`.
 
 For local development with the live dashboard, gateway, worker, SMTP server, VitePress docs, and interactive terminal UI:
 

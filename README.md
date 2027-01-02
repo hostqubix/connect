@@ -121,8 +121,13 @@ git clone https://github.com/hostqubix/connect.git
 cd connect
 npm install
 npm run build
+./connect --version          # Dev wrapper (macOS / Linux; auto-builds CLI if needed)
+./connect doctor
+# On Windows, or directly via Node.js:
 node dist/cli/index.js --version
 ```
+
+Use `./connect <command>` in dev mode to run any CLI command (`./connect start`, `./connect logs`, `./connect mail`, `./connect clear`, etc.) without installing globally. Run `npm run dev` to launch the live dashboard, gateway, worker, SMTP server, VitePress docs, and interactive terminal UI.
 
 ## Quick Start
 

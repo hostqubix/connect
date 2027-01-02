@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Local development convenience wrapper for HostQubix Connect CLI.
+# Usage from repository root:
+#   ./connect --version
+#   ./connect doctor
+#   ./connect start
+#   ./connect logs
+#   ./connect mail --help
+#   ./connect clear
+#
+# Not packaged in the published npm tarball; global users run `connect` directly.
+
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+REPO_ROOT="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+CLI_ENTRY="$REPO_ROOT/dist/cli/index.js"
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Error: Node.js (>=24.0.0) is required to run ./connect." >&2
+  exit 1
+fi
+
+if [[ ! -f "$CLI_ENTRY" ]]; then
+  echo "[connect] dist/cli/index.js not found — building CLI bundles..." >&2
+  npm --prefix "$REPO_ROOT" run build:cli
+fi
+
+exec node "$CLI_ENTRY" "$@"
