@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.6 (2027-01-02)
+
+### Fixed
+- fix: improve global npm install UX, group help, Node 24 guard, and tarball tests (a50d548)
+
 ## 1.4.5 (2027-01-02)
 
 ### Added
