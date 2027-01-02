@@ -44,6 +44,7 @@ const dataDir = getDefaultDataDir();
 const logsDir = path.join(dataDir, 'logs');
 const webPort = process.env.HOSTQUBIX_WEB_PORT || '3080';
 const gatewayPort = process.env.HOSTQUBIX_GATEWAY_PORT || '9080';
+const mailPort = process.env.CONNECT_MAIL_PORT || '1025';
 const host = process.env.HOSTQUBIX_HOST || '127.0.0.1';
 
 module.exports = {
@@ -123,6 +124,32 @@ module.exports = {
         HOSTQUBIX_HOST: host,
         HOSTQUBIX_WEB_PORT: webPort,
         HOSTQUBIX_GATEWAY_PORT: gatewayPort,
+      },
+    },
+    {
+      name: 'connect-mail',
+      script: path.join(__dirname, 'dist', 'processes', 'mail.js'),
+      cwd: __dirname,
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      max_restarts: 15,
+      min_uptime: '5s',
+      restart_delay: 1500,
+      exp_backoff_restart_delay: 400,
+      max_memory_restart: '512M',
+      kill_timeout: 10000,
+      out_file: path.join(logsDir, 'mail-out.log'),
+      error_file: path.join(logsDir, 'mail-err.log'),
+      merge_logs: true,
+      env: {
+        NODE_ENV: 'production',
+        CONNECT_DATA_DIR: dataDir,
+        HOSTQUBIX_DATA_DIR: dataDir,
+        HOSTQUBIX_HOST: host,
+        HOSTQUBIX_WEB_PORT: webPort,
+        HOSTQUBIX_GATEWAY_PORT: gatewayPort,
+        CONNECT_MAIL_PORT: mailPort,
       },
     },
   ],

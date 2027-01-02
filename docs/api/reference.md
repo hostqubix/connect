@@ -2,7 +2,7 @@
 
 > Auto-generated from `src/app/api/**/route.ts`. See also [openapi.json](./openapi.json).
 
-Total discovered endpoints: **57**
+Total discovered endpoints: **102**
 
 | Method | Path | Source |
 |---|---|---|
@@ -42,6 +42,51 @@ Total discovered endpoints: **57**
 | `POST` | `/api/infrastructure/cloudflared` | `src/app/api/infrastructure/cloudflared/route.ts` |
 | `GET` | `/api/infrastructure/processes` | `src/app/api/infrastructure/processes/route.ts` |
 | `POST` | `/api/infrastructure/processes` | `src/app/api/infrastructure/processes/route.ts` |
+| `GET` | `/api/mail/aliases` | `src/app/api/mail/aliases/route.ts` |
+| `POST` | `/api/mail/aliases` | `src/app/api/mail/aliases/route.ts` |
+| `DELETE` | `/api/mail/aliases/{id}` | `src/app/api/mail/aliases/[id]/route.ts` |
+| `PATCH` | `/api/mail/aliases/{id}` | `src/app/api/mail/aliases/[id]/route.ts` |
+| `GET` | `/api/mail/attachments/{id}` | `src/app/api/mail/attachments/[id]/route.ts` |
+| `GET` | `/api/mail/deliveries` | `src/app/api/mail/deliveries/route.ts` |
+| `DELETE` | `/api/mail/deliveries/{id}` | `src/app/api/mail/deliveries/[id]/route.ts` |
+| `GET` | `/api/mail/deliveries/{id}` | `src/app/api/mail/deliveries/[id]/route.ts` |
+| `PATCH` | `/api/mail/deliveries/{id}` | `src/app/api/mail/deliveries/[id]/route.ts` |
+| `POST` | `/api/mail/deliveries/{id}/restore` | `src/app/api/mail/deliveries/[id]/restore/route.ts` |
+| `POST` | `/api/mail/deliveries/bulk` | `src/app/api/mail/deliveries/bulk/route.ts` |
+| `GET` | `/api/mail/domains` | `src/app/api/mail/domains/route.ts` |
+| `POST` | `/api/mail/domains` | `src/app/api/mail/domains/route.ts` |
+| `DELETE` | `/api/mail/domains/{id}` | `src/app/api/mail/domains/[id]/route.ts` |
+| `GET` | `/api/mail/domains/{id}` | `src/app/api/mail/domains/[id]/route.ts` |
+| `PATCH` | `/api/mail/domains/{id}` | `src/app/api/mail/domains/[id]/route.ts` |
+| `GET` | `/api/mail/events/stream` | `src/app/api/mail/events/stream/route.ts` |
+| `GET` | `/api/mail/logs` | `src/app/api/mail/logs/route.ts` |
+| `GET` | `/api/mail/mailboxes` | `src/app/api/mail/mailboxes/route.ts` |
+| `POST` | `/api/mail/mailboxes` | `src/app/api/mail/mailboxes/route.ts` |
+| `DELETE` | `/api/mail/mailboxes/{id}` | `src/app/api/mail/mailboxes/[id]/route.ts` |
+| `GET` | `/api/mail/mailboxes/{id}` | `src/app/api/mail/mailboxes/[id]/route.ts` |
+| `PATCH` | `/api/mail/mailboxes/{id}` | `src/app/api/mail/mailboxes/[id]/route.ts` |
+| `POST` | `/api/mail/mailboxes/{id}/clear` | `src/app/api/mail/mailboxes/[id]/clear/route.ts` |
+| `GET` | `/api/mail/mailboxes/{id}/config` | `src/app/api/mail/mailboxes/[id]/config/route.ts` |
+| `GET` | `/api/mail/mailboxes/{id}/messages` | `src/app/api/mail/mailboxes/[id]/messages/route.ts` |
+| `GET` | `/api/mail/mailboxes/{id}/stats` | `src/app/api/mail/mailboxes/[id]/stats/route.ts` |
+| `DELETE` | `/api/mail/messages` | `src/app/api/mail/messages/route.ts` |
+| `GET` | `/api/mail/messages` | `src/app/api/mail/messages/route.ts` |
+| `DELETE` | `/api/mail/messages/{id}` | `src/app/api/mail/messages/[id]/route.ts` |
+| `GET` | `/api/mail/messages/{id}` | `src/app/api/mail/messages/[id]/route.ts` |
+| `PATCH` | `/api/mail/messages/{id}` | `src/app/api/mail/messages/[id]/route.ts` |
+| `GET` | `/api/mail/messages/{id}/attachments` | `src/app/api/mail/messages/[id]/attachments/route.ts` |
+| `GET` | `/api/mail/messages/{id}/raw` | `src/app/api/mail/messages/[id]/raw/route.ts` |
+| `POST` | `/api/mail/messages/{id}/relay` | `src/app/api/mail/messages/[id]/relay/route.ts` |
+| `POST` | `/api/mail/messages/bulk` | `src/app/api/mail/messages/bulk/route.ts` |
+| `GET` | `/api/mail/overview` | `src/app/api/mail/overview/route.ts` |
+| `GET` | `/api/mail/settings` | `src/app/api/mail/settings/route.ts` |
+| `PATCH` | `/api/mail/settings` | `src/app/api/mail/settings/route.ts` |
+| `GET` | `/api/mail/stats` | `src/app/api/mail/stats/route.ts` |
+| `GET` | `/api/mail/status` | `src/app/api/mail/status/route.ts` |
+| `GET` | `/api/mail/tags` | `src/app/api/mail/tags/route.ts` |
+| `POST` | `/api/mail/tags` | `src/app/api/mail/tags/route.ts` |
+| `POST` | `/api/mail/test/chaos` | `src/app/api/mail/test/chaos/route.ts` |
+| `POST` | `/api/mail/test/send` | `src/app/api/mail/test/send/route.ts` |
 | `DELETE` | `/api/monitoring` | `src/app/api/monitoring/route.ts` |
 | `GET` | `/api/monitoring` | `src/app/api/monitoring/route.ts` |
 | `POST` | `/api/monitoring` | `src/app/api/monitoring/route.ts` |

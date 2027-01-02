@@ -222,6 +222,24 @@ export const CLI_COMMANDS: CliCommandDef[] = [
     related: ['info', 'init'],
   },
   {
+    name: 'clear',
+    group: 'lifecycle',
+    description: 'Interactively select and clear logs and received runtime data. Never deletes credentials, accounts, projects, or mailbox definitions.',
+    syntax: 'connect clear [--all] [--only <csv>] [--dry-run] [--yes] [--json]',
+    options: [
+      { flag: '--all', description: 'Select all safe clearable categories (non-interactive)' },
+      { flag: '--only <csv>', description: 'Comma-separated categories (logs,app_logs,audit_logs,cloudflare_logs,traffic,mail,webhooks,monitoring,jobs,cache)' },
+      { flag: '--dry-run', description: 'Preview what would be cleared without deleting anything' },
+      { flag: '--yes, -y', description: 'Skip confirmation prompt when using --all or --only' },
+    ],
+    platforms: ALL_PLATFORMS,
+    permissions: 'user',
+    jsonSupport: true,
+    docsPath: 'cli/clear.html',
+    examples: ['connect clear', 'connect clear --dry-run', 'connect clear --only logs,mail,traffic --yes'],
+    related: ['reset', 'logs', 'backup create'],
+  },
+  {
     name: 'reset',
     group: 'lifecycle',
     description: 'Reset local Connect state (requires confirmation; never deletes project source code).',
@@ -580,6 +598,33 @@ export const CLI_COMMANDS: CliCommandDef[] = [
       docsPath: `cli/webhooks.html#${sub}`,
       examples: [`connect webhooks ${sub}`],
       related: ['gateway routes', 'traffic list'],
+    }),
+  ),
+  ...(['status', 'start', 'stop', 'restart', 'inbox', 'list', 'show', 'delete', 'clear', 'stats', 'test', 'config', 'logs', 'doctor', 'domain', 'mailbox', 'alias', 'messages'] as const).map(
+    (sub): CliCommandDef => ({
+      name: `mail ${sub}`,
+      group: 'mail',
+      description: `Native local multi-mailbox SMTP testing: ${sub}.`,
+      syntax:
+        sub === 'domain'
+          ? 'connect mail domain <list|create|delete> [name]'
+          : sub === 'mailbox'
+            ? 'connect mail mailbox <list|create|show|clear|delete> [address]'
+            : sub === 'alias'
+              ? 'connect mail alias <list|create|delete> [alias] [target]'
+              : sub === 'messages'
+                ? 'connect mail messages <list|show|delete> [id]'
+                : sub === 'show' || sub === 'delete'
+                  ? `connect mail ${sub} <id>`
+                  : sub === 'test'
+                    ? 'connect mail test [--kind <text|html|attachment|multipart>] [--to <email>]'
+                    : `connect mail ${sub}`,
+      platforms: ALL_PLATFORMS,
+      permissions: 'user',
+      jsonSupport: true,
+      docsPath: `cli/mail.html#${sub}`,
+      examples: [`connect mail ${sub}`],
+      related: ['mail status', 'mail mailbox list', 'mail domain list'],
     }),
   ),
 

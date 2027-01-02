@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
-import { APP_NAME, APP_VERSION, DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_WEB_PORT } from '@/config/constants';
+import { APP_NAME, APP_VERSION, DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_MAIL_PORT, DEFAULT_WEB_PORT } from '@/config/constants';
 import {
   getInstalledPackageRoot,
   resolveInstalledCliEntrypoint,
@@ -69,6 +69,12 @@ import {
   type ServiceScope,
 } from '@/server/services';
 import { ensureAppDirectories, getAppPaths } from '@/server/storage/paths';
+import {
+  ALL_CLEAR_CATEGORY_IDS,
+  executeClearCategories,
+  getClearCategoriesOverview,
+  type ClearCategoryId,
+} from '@/server/storage/clear';
 import { performFactoryReset } from '@/server/system/reset';
 import { buildUninstallPlan, executeUninstall } from '@/server/uninstall/manager';
 import {
@@ -568,6 +574,7 @@ async function main() {
     const host = runtime.meta?.host ?? DEFAULT_HOST;
     const webPort = runtime.meta?.webPort ?? DEFAULT_WEB_PORT;
     const gatewayPort = runtime.meta?.gatewayPort ?? DEFAULT_GATEWAY_PORT;
+    const mailPort = runtime.meta?.mailPort ?? DEFAULT_MAIL_PORT;
     let queueStats: ReturnType<typeof getQueueStats> | null = null;
     let dbHealth = 'uninitialized';
     try {
@@ -580,9 +587,13 @@ async function main() {
       dbHealth = 'error';
     }
 
-    const [webHealth, gatewayListening] = runtime.running
-      ? await Promise.all([checkWebHealth(host, webPort, 1200), isPortListening(host, gatewayPort, 500)])
-      : [{ ok: false, status: null, version: null }, false];
+    const [webHealth, gatewayListening, mailListening] = runtime.running
+      ? await Promise.all([
+          checkWebHealth(host, webPort, 1200),
+          isPortListening(host, gatewayPort, 500),
+          isPortListening(host, mailPort, 500),
+        ])
+      : [{ ok: false, status: null, version: null }, false, false];
 
     const dbHealthy = dbHealth === 'ok';
     const queueHealthy = queueStats !== null;
@@ -601,12 +612,14 @@ async function main() {
       supervisorPid: runtime.running ? runtime.meta?.supervisorPid ?? null : null,
       dashboardUrl: `http://${host}:${webPort}`,
       gatewayUrl: `http://${host}:${gatewayPort}`,
+      mailSmtp: `${host}:${mailPort}`,
       service: { kind: svc.kind, installed: svc.installed, enabled: svc.enabled, running: svc.running },
       autostart: svc.enabled,
       components: runtime.meta?.components ?? null,
       checks: {
         web: webHealth,
         gatewayListening,
+        mailListening,
         databaseHealth: dbHealth,
         queueOperational: queueHealthy,
       },
@@ -622,6 +635,7 @@ async function main() {
       ['Web', runtime.running ? (webHealth.ok ? 'Healthy' : 'Unhealthy') : 'Stopped', `${host}:${webPort}`],
       ['Worker', runtime.running ? (runtime.meta?.components?.worker?.status ?? 'running') : 'Stopped', 'Background'],
       ['Gateway', runtime.running ? (gatewayListening ? 'Listening' : 'Down') : 'Stopped', `${host}:${gatewayPort}`],
+      ['Mail SMTP', runtime.running ? (mailListening ? 'Listening' : (runtime.meta?.components?.mail?.status ?? 'Stopped')) : 'Stopped', `${host}:${mailPort}`],
       ['Database', dbHealthy ? 'Healthy' : dbHealth, 'SQLite'],
       ['Queue', queueStats ? (queueStats.paused ? 'Paused' : 'Operational') : 'Unavailable', queueStats ? `${queueStats.counts.pending} pending / ${queueStats.counts.failed} failed` : 'n/a'],
     ];
@@ -750,17 +764,76 @@ async function main() {
   // LOGS
   if (cmd === 'logs') {
     const paths = getAppPaths();
-    const component = typeof flags.component === 'string' ? flags.component : 'worker';
-    const linesCount = typeof flags.lines === 'string' ? Number(flags.lines) : 100;
+    const isPlain = Boolean(flags.plain) || Boolean(flags.json) || Boolean(flags['no-follow']);
+    const canTui =
+      !isPlain &&
+      process.env.CI !== 'true' &&
+      process.env.CI !== '1' &&
+      process.env.TERM !== 'dumb' &&
+      Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+    const screenMap: Record<string, string> = {
+      overview: 'overview',
+      web: 'web',
+      worker: 'worker',
+      gateway: 'gateway',
+      mail: 'mail',
+      smtp: 'mail',
+      cloudflare: 'cloudflare',
+      database: 'database',
+      system: 'system',
+      errors: 'errors',
+      diagnostics: 'diagnostics',
+    };
+    const requestedScreen = flags.errors
+      ? 'errors'
+      : sub && screenMap[sub.toLowerCase()]
+        ? screenMap[sub.toLowerCase()]
+        : typeof flags.component === 'string' && screenMap[flags.component.toLowerCase()]
+          ? screenMap[flags.component.toLowerCase()]
+          : 'overview';
+
+    if (canTui || flags['tui-dev']) {
+      const tuiBundlePath = path.resolve(__dirname, 'tui.mjs');
+      if (fs.existsSync(tuiBundlePath)) {
+        const { pathToFileURL } = await import('node:url');
+        // Use dynamic import() so CJS CLI cleanly loads ESM Ink 7 bundle
+        const tuiUrl = pathToFileURL(tuiBundlePath).href;
+        const loadEsm = new Function('u', 'return import(u)') as (u: string) => Promise<{
+          launchConnectTui: (opts: { mode: 'dev' | 'attach'; initialScreen?: string; customDataDir?: string }) => Promise<void>;
+        }>;
+        const tuiMod = await loadEsm(tuiUrl);
+        await tuiMod.launchConnectTui({
+          mode: flags['tui-dev'] ? 'dev' : 'attach',
+          initialScreen: requestedScreen,
+          customDataDir: paths.root,
+        });
+        return;
+      }
+    }
+
+    const component =
+      (sub && screenMap[sub.toLowerCase()]) ||
+      (typeof flags.component === 'string' ? flags.component : 'worker');
+    const linesCount = Number(flags.tail ?? flags.lines ?? 100);
+    const searchNeedle = typeof flags.search === 'string' ? flags.search.toLowerCase() : '';
+    const levelNeedle = typeof flags.level === 'string' ? flags.level.toLowerCase() : '';
     const candidate = path.join(paths.logsDir, `${component}.log`);
     if (!fs.existsSync(candidate)) {
       const available = fs.existsSync(paths.logsDir) ? fs.readdirSync(paths.logsDir) : [];
-      process.stdout.write(`Log file not found: ${candidate}\nAvailable logs: ${available.join(', ') || '(none)'}\n`);
+      printOutput(
+        { component, lines: [], available },
+        `Log file not found: ${candidate}\nAvailable logs: ${available.join(', ') || '(none)'}`,
+        flags,
+      );
       return;
     }
-    const content = fs.readFileSync(candidate, 'utf8').split(/\r?\n/);
-    const tail = content.slice(-linesCount).join('\n');
-    process.stdout.write(`${tail}\n`);
+    let content = fs.readFileSync(candidate, 'utf8').split(/\r?\n/).filter(Boolean);
+    if (flags.errors) content = content.filter((l) => /error|fatal|warn/i.test(l));
+    if (levelNeedle) content = content.filter((l) => l.toLowerCase().includes(levelNeedle));
+    if (searchNeedle) content = content.filter((l) => l.toLowerCase().includes(searchNeedle));
+    const tail = content.slice(-linesCount);
+    printOutput({ component, file: candidate, lines: tail }, tail.join('\n'), flags);
     return;
   }
 
@@ -845,6 +918,71 @@ async function main() {
       JSON.stringify(cfgObj, null, 2),
       flags,
     );
+    return;
+  }
+
+  // CLEAR (logs & received data only — NEVER deletes credentials or config)
+  if (cmd === 'clear') {
+    const categories = getClearCategoriesOverview();
+    const dryRun = Boolean(flags['dry-run']);
+    const onlyRaw = typeof flags.only === 'string' ? flags.only : '';
+    let chosen: ClearCategoryId[];
+
+    if (onlyRaw.trim()) {
+      chosen = onlyRaw
+        .split(',')
+        .map((s) => s.trim() as ClearCategoryId)
+        .filter((id) => ALL_CLEAR_CATEGORY_IDS.includes(id));
+      if (chosen.length === 0) {
+        process.stderr.write(`No valid categories in --only. Valid: ${ALL_CLEAR_CATEGORY_IDS.join(', ')}\n`);
+        process.exitCode = 2;
+        return;
+      }
+    } else if (flags.all) {
+      chosen = ALL_CLEAR_CATEGORY_IDS;
+    } else if (dryRun) {
+      chosen = categories.filter((c) => c.defaultSelected).map((c) => c.id);
+    } else if (process.stdin.isTTY && process.stdout.isTTY && !flags.json) {
+      const tuiBundlePath = path.resolve(__dirname, 'tui.mjs');
+      if (!fs.existsSync(tuiBundlePath)) {
+        process.stderr.write('TUI bundle not found. Run `npm run build:processes` or pass --all / --only.\n');
+        process.exitCode = 1;
+        return;
+      }
+      const { pathToFileURL } = await import('node:url');
+      const loadEsm = new Function('u', 'return import(u)') as (u: string) => Promise<{
+        launchClearMultiSelect: (cats: typeof categories) => Promise<ClearCategoryId[]>;
+      }>;
+      const tuiMod = await loadEsm(pathToFileURL(tuiBundlePath).href);
+      chosen = await tuiMod.launchClearMultiSelect(categories);
+      if (chosen.length === 0) {
+        return;
+      }
+    } else {
+      process.stderr.write('Non-interactive mode requires --all or --only <categories> (or --dry-run).\n');
+      process.exitCode = 2;
+      return;
+    }
+
+    if (!dryRun && !flags.yes && (onlyRaw.trim() || flags.all)) {
+      const ok = await confirmAction(
+        `Clear ${chosen.length} data category(ies) (${chosen.join(', ')})? Credentials & configs are preserved.`,
+        false,
+      );
+      if (!ok) {
+        process.stdout.write('Cancelled.\n');
+        return;
+      }
+    }
+
+    const res = executeClearCategories(chosen, { dryRun });
+    const text = [
+      `${dryRun ? 'Clear Dry Run' : theme.green('Cleared selected data')}:`,
+      ...res.cleared.map((c) => `  ${theme.okIcon()} ${c.label.padEnd(30)} ${c.removedCount} item(s)${c.freedBytes > 0 ? ` (${(c.freedBytes / 1024).toFixed(1)} KiB)` : ''}`),
+      '',
+      res.preservedNote,
+    ].join('\n');
+    printOutput(res, text, flags);
     return;
   }
 

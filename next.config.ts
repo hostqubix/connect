@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
     '@node-rs/argon2',
     'ws',
     'nodemailer',
+    'smtp-server',
+    'mailparser',
+    'sanitize-html',
     'fastify',
   ],
   async headers() {

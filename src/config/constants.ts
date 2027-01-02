@@ -5,6 +5,7 @@ export const APP_VERSION = getInstalledVersion();
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_WEB_PORT = 3080;
 export const DEFAULT_GATEWAY_PORT = 9080;
+export const DEFAULT_MAIL_PORT = 1025;
 export const SESSION_COOKIE_NAME = 'hqx_session';
 export const CSRF_COOKIE_NAME = 'hqx_csrf';
 export const CSRF_HEADER_NAME = 'x-hqx-csrf-token';
@@ -56,6 +57,7 @@ export const DEFAULT_RETENTION_DAYS = {
   authentication_logs: 90,
   security_logs: 180,
   audit_logs: 365,
+  mail_messages: 30,
 } as const;
 
 export const PERMISSIONS = [

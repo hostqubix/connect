@@ -24,6 +24,10 @@ export interface AppPaths {
   certificatesDir: string;
   exportsDir: string;
   documentationDir: string;
+  mailDir: string;
+  mailRawDir: string;
+  mailAttachmentsDir: string;
+  mailSpoolDir: string;
   pm2Home: string;
   keyFile: string;
   lockFile: string;
@@ -36,6 +40,10 @@ const SENSITIVE_DIRS = new Set([
   'certificatesDir',
   'backupsDir',
   'payloadsDir',
+  'mailDir',
+  'mailRawDir',
+  'mailAttachmentsDir',
+  'mailSpoolDir',
 ]);
 
 export function resolveLegacyDataDir(platform: NodeJS.Platform = process.platform): string {
@@ -122,6 +130,10 @@ export function getAppPaths(customRoot?: string): AppPaths {
     certificatesDir: path.join(root, 'certificates'),
     exportsDir: path.join(root, 'exports'),
     documentationDir: path.join(root, 'documentation'),
+    mailDir: path.join(root, 'mail'),
+    mailRawDir: path.join(root, 'mail', 'raw'),
+    mailAttachmentsDir: path.join(root, 'mail', 'attachments'),
+    mailSpoolDir: path.join(root, 'mail', 'spool'),
     pm2Home: path.join(runtimeDir, 'pm2'),
     keyFile: path.join(credentialsDir, 'master.key'),
     lockFile: path.join(runtimeDir, 'app.lock'),
@@ -151,6 +163,10 @@ export function ensureAppDirectories(customRoot?: string): AppPaths {
     ['certificatesDir', paths.certificatesDir],
     ['exportsDir', paths.exportsDir],
     ['documentationDir', paths.documentationDir],
+    ['mailDir', paths.mailDir],
+    ['mailRawDir', paths.mailRawDir],
+    ['mailAttachmentsDir', paths.mailAttachmentsDir],
+    ['mailSpoolDir', paths.mailSpoolDir],
     ['pm2Home', paths.pm2Home],
   ];
 

@@ -5,9 +5,15 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 
 const mode = process.argv[2] === 'start' ? 'start' : 'dev';
+const rawArgs = process.argv.slice(3);
+const forcePlain = rawArgs.includes('--plain') || process.env.CI === 'true' || process.env.TERM === 'dumb';
+const forceTui = rawArgs.includes('--tui');
+const useTui = mode === 'dev' && !forcePlain && (forceTui || Boolean(process.stdin.isTTY && process.stdout.isTTY)) && fs.existsSync('dist/cli/tui.mjs');
 const host = process.env.HOSTQUBIX_HOST || '127.0.0.1';
 const webPort = Number(process.env.HOSTQUBIX_WEB_PORT || 3080);
 const gatewayPort = Number(process.env.HOSTQUBIX_GATEWAY_PORT || 9080);
+const mailPort = Number(process.env.CONNECT_MAIL_PORT || 1025);
+const mailEnabled = process.env.CONNECT_MAIL_ENABLED !== 'false';
 const docsPort = Number(process.env.CONNECT_DOCS_PORT || 4173);
 const docsBase = process.env.CONNECT_DOCS_BASE || '/connect/';
 
@@ -96,6 +102,7 @@ async function main() {
     HOSTQUBIX_HOST: host,
     HOSTQUBIX_WEB_PORT: String(webPort),
     HOSTQUBIX_GATEWAY_PORT: String(gatewayPort),
+    CONNECT_MAIL_PORT: String(mailPort),
   };
 
   console.log(`[Connect] Starting in ${mode.toUpperCase()} mode (${process.platform}/${process.arch})`);
@@ -150,14 +157,58 @@ async function main() {
 
   // Dev mode (or production fallback): spawn web + worker + gateway cleanly with single-instance guards
   const children = [];
-  const spawnManaged = (label, cmd, args) => {
+  const componentPids = { web: null, worker: null, gateway: null, mail: null };
+  const devSessionFile = path.join(dataDir, 'runtime', 'dev-session.json');
+  const writeDevSession = () => {
+    try {
+      fs.writeFileSync(
+        devSessionFile,
+        JSON.stringify(
+          {
+            mode: 'dev',
+            launcherPid: process.pid,
+            startedAt: sessionStartedAt,
+            host,
+            webPort,
+            gatewayPort,
+            mailPort,
+            mailEnabled,
+            pids: componentPids,
+          },
+          null,
+          2,
+        ),
+        { mode: 0o600 },
+      );
+    } catch {}
+  };
+  const sessionStartedAt = new Date().toISOString();
+  const spawnManaged = (label, cmd, args, logFileName = null, componentKey = null) => {
+    let stdio = 'inherit';
+    let fd = null;
+    if (useTui && logFileName) {
+      const logPath = path.join(dataDir, 'logs', logFileName);
+      fd = fs.openSync(logPath, 'a', 0o600);
+      stdio = ['ignore', fd, fd];
+    }
     const child = spawn(cmd, args, {
       env: sharedEnv,
-      stdio: 'inherit',
+      stdio,
       shell: false,
     });
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+    if (componentKey && child.pid) {
+      componentPids[componentKey] = child.pid;
+      writeDevSession();
+    }
     child.on('exit', (code) => {
-      if (code !== null && code !== 0) {
+      if (componentKey) {
+        componentPids[componentKey] = null;
+        writeDevSession();
+      }
+      if (!useTui && code !== null && code !== 0) {
         console.error(`[${label}] exited with code ${code}`);
       }
     });
@@ -174,12 +225,26 @@ async function main() {
   const gwInUse = await isPortOpen(gatewayPort);
   if (!gwInUse) {
     if (mode === 'dev' && fs.existsSync(tsxBin)) {
-      spawnManaged('connect-gateway', tsxBin, ['watch', 'processes/gateway.ts']);
+      spawnManaged('connect-gateway', tsxBin, ['watch', 'processes/gateway.ts'], 'gateway.log', 'gateway');
     } else if (fs.existsSync('dist/processes/gateway.js')) {
-      spawnManaged('connect-gateway', process.execPath, ['dist/processes/gateway.js']);
+      spawnManaged('connect-gateway', process.execPath, ['dist/processes/gateway.js'], 'gateway.log', 'gateway');
     }
   } else {
     console.log(`[Connect] Reusing running connect-gateway on ${host}:${gatewayPort}`);
+  }
+
+  // Prevent duplicate mail SMTP instance
+  if (mailEnabled) {
+    const mailInUse = await isPortOpen(mailPort);
+    if (!mailInUse) {
+      if (mode === 'dev' && fs.existsSync(tsxBin)) {
+        spawnManaged('connect-mail', tsxBin, ['watch', 'processes/mail.ts'], 'mail.log', 'mail');
+      } else if (fs.existsSync('dist/processes/mail.js')) {
+        spawnManaged('connect-mail', process.execPath, ['dist/processes/mail.js'], 'mail.log', 'mail');
+      }
+    } else {
+      console.log(`[Connect] Reusing running connect-mail on ${host}:${mailPort}`);
+    }
   }
 
   // Prevent duplicate worker via simple PID lock file
@@ -191,6 +256,7 @@ async function main() {
       try {
         process.kill(oldPid, 0);
         workerRunning = true;
+        componentPids.worker = oldPid;
       } catch {
         workerRunning = false;
       }
@@ -198,9 +264,9 @@ async function main() {
   }
   if (!workerRunning) {
     if (mode === 'dev' && fs.existsSync(tsxBin)) {
-      spawnManaged('connect-worker', tsxBin, ['watch', 'processes/worker.ts']);
+      spawnManaged('connect-worker', tsxBin, ['watch', 'processes/worker.ts'], 'worker.log', 'worker');
     } else if (fs.existsSync('dist/processes/worker.js')) {
-      spawnManaged('connect-worker', process.execPath, ['dist/processes/worker.js']);
+      spawnManaged('connect-worker', process.execPath, ['dist/processes/worker.js'], 'worker.log', 'worker');
     }
   } else {
     console.log('[Connect] Reusing running connect-worker');
@@ -208,10 +274,11 @@ async function main() {
 
   const nextBin = binPath('next');
   if (mode === 'dev') {
-    spawnManaged('connect-web', nextBin, ['dev', '-H', host, '-p', String(webPort)]);
+    spawnManaged('connect-web', nextBin, ['dev', '-H', host, '-p', String(webPort)], 'web.log', 'web');
   } else {
-    spawnManaged('connect-web', nextBin, ['start', '-H', host, '-p', String(webPort)]);
+    spawnManaged('connect-web', nextBin, ['start', '-H', host, '-p', String(webPort)], 'web.log', 'web');
   }
+  writeDevSession();
 
   let docsUrl = null;
   if (mode === 'dev') {
@@ -223,35 +290,48 @@ async function main() {
       docsUrl = `http://${host}:${docsPort}${baseWithSlash}`;
       const docsInUse = await isPortOpen(docsPort);
       if (!docsInUse) {
+        let docsStdio = 'inherit';
+        let docsFd = null;
+        if (useTui) {
+          docsFd = fs.openSync(path.join(dataDir, 'logs', 'docs.log'), 'a', 0o600);
+          docsStdio = ['ignore', docsFd, docsFd];
+        }
         const docsChild = spawn(
           vitepressBin,
           ['dev', 'docs', '--host', host, '--port', String(docsPort)],
           {
             env: { ...sharedEnv, CONNECT_DOCS_BASE: baseWithSlash },
-            stdio: 'inherit',
+            stdio: docsStdio,
             shell: false,
           },
         );
+        if (docsFd !== null) {
+          try { fs.closeSync(docsFd); } catch {}
+        }
         docsChild.on('exit', (code) => {
-          if (code !== null && code !== 0) {
+          if (!useTui && code !== null && code !== 0) {
             console.error(`[connect-docs] exited with code ${code}`);
           }
         });
         children.push({ label: 'connect-docs', child: docsChild });
-      } else {
+      } else if (!useTui) {
         console.log(`[Connect] Reusing running connect-docs on ${host}:${docsPort}`);
       }
     }
   }
 
-  console.log(`\n[Connect] Dashboard: http://${host}:${webPort}`);
-  console.log(`[Connect] Gateway:   http://${host}:${gatewayPort}`);
-  if (docsUrl) {
-    console.log(`[Connect] Docs:      ${docsUrl}`);
+  if (!useTui) {
+    console.log(`\n[Connect] Dashboard: http://${host}:${webPort}`);
+    console.log(`[Connect] Gateway:   http://${host}:${gatewayPort}`);
+    console.log(`[Connect] Mail SMTP: ${mailEnabled ? `${host}:${mailPort}` : 'disabled'}`);
+    if (docsUrl) {
+      console.log(`[Connect] Docs:      ${docsUrl}`);
+    }
   }
 
   const shutdown = () => {
-    console.log('\n[Connect] Shutting down all managed processes…');
+    if (!useTui) console.log('\n[Connect] Shutting down all managed processes…');
+    try { fs.rmSync(devSessionFile, { force: true }); } catch {}
     for (const { child } of children) {
       try {
         child.kill('SIGTERM');
@@ -264,6 +344,15 @@ async function main() {
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+
+  if (useTui && fs.existsSync('dist/cli/index.js')) {
+    const cli = spawn(process.execPath, ['dist/cli/index.js', 'logs', '--tui-dev'], {
+      env: sharedEnv,
+      stdio: 'inherit',
+      shell: false,
+    });
+    cli.on('exit', () => shutdown());
+  }
 }
 
 main().catch((err) => {

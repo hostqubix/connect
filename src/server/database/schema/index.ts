@@ -5,4 +5,5 @@ export * from './infrastructure';
 export * from './monitoring';
 export * from './traffic';
 export * from './devtools';
+export * from './mail';
 export * from './observability';

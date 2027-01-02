@@ -7,6 +7,9 @@ const externals = [
   '@node-rs/argon2',
   'ws',
   'nodemailer',
+  'smtp-server',
+  'mailparser',
+  'sanitize-html',
   'fastify',
   'qrcode',
 ];
@@ -19,6 +22,7 @@ async function run() {
   const entries = [
     { in: 'processes/worker.ts', out: 'dist/processes/worker.js' },
     { in: 'processes/gateway.ts', out: 'dist/processes/gateway.js' },
+    { in: 'processes/mail.ts', out: 'dist/processes/mail.js' },
     { in: 'scripts/start.ts', out: 'dist/scripts/start.js' },
     { in: 'scripts/stop.ts', out: 'dist/scripts/stop.js' },
     { in: 'scripts/restart.ts', out: 'dist/scripts/restart.js' },
@@ -47,10 +51,39 @@ async function run() {
       }),
     ),
   );
+
+  // Build Ink 7 interactive TUI as ESM (.mjs) so CJS CLI can load it via dynamic import()
+  if (fs.existsSync('src/cli/tui/index.tsx')) {
+    await build({
+      entryPoints: ['src/cli/tui/index.tsx'],
+      outfile: 'dist/cli/tui.mjs',
+      bundle: true,
+      platform: 'node',
+      target: 'node22',
+      format: 'esm',
+      jsx: 'automatic',
+      sourcemap: true,
+      external: [
+        ...externals,
+        'ink',
+        'ink-text-input',
+        'react',
+        'react/jsx-runtime',
+        'pidusage',
+        'strip-ansi',
+        'wrap-ansi',
+        'string-width',
+      ],
+      alias: {
+        '@': path.resolve(process.cwd(), 'src'),
+      },
+    });
+  }
+
   if (fs.existsSync('dist/cli/index.js') && process.platform !== 'win32') {
     fs.chmodSync('dist/cli/index.js', 0o755);
   }
-  console.log(`Built ${entries.length} process/script/cli bundles into dist/.`);
+  console.log(`Built ${entries.length} process/script/cli bundles + tui.mjs into dist/.`);
 }
 
 run().catch((err) => {

@@ -663,6 +663,831 @@
         }
       }
     },
+    "/api/mail/aliases": {
+      "get": {
+        "summary": "GET /api/mail/aliases",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/mail/aliases",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/aliases/{id}": {
+      "delete": {
+        "summary": "DELETE /api/mail/aliases/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/mail/aliases/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/attachments/{id}": {
+      "get": {
+        "summary": "GET /api/mail/attachments/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/deliveries": {
+      "get": {
+        "summary": "GET /api/mail/deliveries",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/deliveries/{id}": {
+      "delete": {
+        "summary": "DELETE /api/mail/deliveries/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/mail/deliveries/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/mail/deliveries/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/deliveries/{id}/restore": {
+      "post": {
+        "summary": "POST /api/mail/deliveries/{id}/restore",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/deliveries/bulk": {
+      "post": {
+        "summary": "POST /api/mail/deliveries/bulk",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/domains": {
+      "get": {
+        "summary": "GET /api/mail/domains",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/mail/domains",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/domains/{id}": {
+      "delete": {
+        "summary": "DELETE /api/mail/domains/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/mail/domains/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/mail/domains/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/events/stream": {
+      "get": {
+        "summary": "GET /api/mail/events/stream",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/logs": {
+      "get": {
+        "summary": "GET /api/mail/logs",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/mailboxes": {
+      "get": {
+        "summary": "GET /api/mail/mailboxes",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/mail/mailboxes",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/mailboxes/{id}": {
+      "delete": {
+        "summary": "DELETE /api/mail/mailboxes/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/mail/mailboxes/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/mail/mailboxes/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/mailboxes/{id}/clear": {
+      "post": {
+        "summary": "POST /api/mail/mailboxes/{id}/clear",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/mailboxes/{id}/config": {
+      "get": {
+        "summary": "GET /api/mail/mailboxes/{id}/config",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/mailboxes/{id}/messages": {
+      "get": {
+        "summary": "GET /api/mail/mailboxes/{id}/messages",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/mailboxes/{id}/stats": {
+      "get": {
+        "summary": "GET /api/mail/mailboxes/{id}/stats",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/messages": {
+      "delete": {
+        "summary": "DELETE /api/mail/messages",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/mail/messages",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/messages/{id}": {
+      "delete": {
+        "summary": "DELETE /api/mail/messages/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /api/mail/messages/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/mail/messages/{id}",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/messages/{id}/attachments": {
+      "get": {
+        "summary": "GET /api/mail/messages/{id}/attachments",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/messages/{id}/raw": {
+      "get": {
+        "summary": "GET /api/mail/messages/{id}/raw",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/messages/{id}/relay": {
+      "post": {
+        "summary": "POST /api/mail/messages/{id}/relay",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/messages/bulk": {
+      "post": {
+        "summary": "POST /api/mail/messages/bulk",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/overview": {
+      "get": {
+        "summary": "GET /api/mail/overview",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/settings": {
+      "get": {
+        "summary": "GET /api/mail/settings",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "patch": {
+        "summary": "PATCH /api/mail/settings",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/stats": {
+      "get": {
+        "summary": "GET /api/mail/stats",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/status": {
+      "get": {
+        "summary": "GET /api/mail/status",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/tags": {
+      "get": {
+        "summary": "GET /api/mail/tags",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /api/mail/tags",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/test/chaos": {
+      "post": {
+        "summary": "POST /api/mail/test/chaos",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
+    "/api/mail/test/send": {
+      "post": {
+        "summary": "POST /api/mail/test/send",
+        "tags": [
+          "mail"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden / CSRF / Host validation failed"
+          }
+        }
+      }
+    },
     "/api/monitoring": {
       "delete": {
         "summary": "DELETE /api/monitoring",

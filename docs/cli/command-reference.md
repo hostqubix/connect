@@ -2,7 +2,7 @@
 
 > Auto-generated from `src/cli/registry.ts`. Do not edit manually; run `connect docs generate --commands`.
 
-Total registered commands: **193**
+Total registered commands: **212**
 
 | Command | Group | Permissions | JSON | Description |
 |---|---|---|---|---|
@@ -19,6 +19,7 @@ Total registered commands: **193**
 | `connect manage` | lifecycle | user | No | Alias for `connect menu` interactive terminal management console. |
 | `connect repair` | lifecycle | user | Yes | Safely repair directories, database migrations, integrity, and installed service paths. |
 | `connect config` | configuration | user | Yes | Inspect, validate, or update Connect paths, ports, and update configuration. |
+| `connect clear` | lifecycle | user | Yes | Interactively select and clear logs and received runtime data. Never deletes credentials, accounts, projects, or mailbox definitions. |
 | `connect reset` | lifecycle | user | Yes | Reset local Connect state (requires confirmation; never deletes project source code). |
 | `connect uninstall` | lifecycle | user | Yes | Stop services, remove service registration, and remove the global npm package. Preserves user data by default. |
 | `connect completion` | lifecycle | user | No | Generate shell completion scripts (bash, zsh, fish, powershell). |
@@ -126,6 +127,24 @@ Total registered commands: **193**
 | `connect webhooks inspect` | webhooks | user | Yes | Local webhook endpoints and replay: inspect. |
 | `connect webhooks replay` | webhooks | user | Yes | Local webhook endpoints and replay: replay. |
 | `connect webhooks delete` | webhooks | user | Yes | Local webhook endpoints and replay: delete. |
+| `connect mail status` | mail | user | Yes | Native local multi-mailbox SMTP testing: status. |
+| `connect mail start` | mail | user | Yes | Native local multi-mailbox SMTP testing: start. |
+| `connect mail stop` | mail | user | Yes | Native local multi-mailbox SMTP testing: stop. |
+| `connect mail restart` | mail | user | Yes | Native local multi-mailbox SMTP testing: restart. |
+| `connect mail inbox` | mail | user | Yes | Native local multi-mailbox SMTP testing: inbox. |
+| `connect mail list` | mail | user | Yes | Native local multi-mailbox SMTP testing: list. |
+| `connect mail show` | mail | user | Yes | Native local multi-mailbox SMTP testing: show. |
+| `connect mail delete` | mail | user | Yes | Native local multi-mailbox SMTP testing: delete. |
+| `connect mail clear` | mail | user | Yes | Native local multi-mailbox SMTP testing: clear. |
+| `connect mail stats` | mail | user | Yes | Native local multi-mailbox SMTP testing: stats. |
+| `connect mail test` | mail | user | Yes | Native local multi-mailbox SMTP testing: test. |
+| `connect mail config` | mail | user | Yes | Native local multi-mailbox SMTP testing: config. |
+| `connect mail logs` | mail | user | Yes | Native local multi-mailbox SMTP testing: logs. |
+| `connect mail doctor` | mail | user | Yes | Native local multi-mailbox SMTP testing: doctor. |
+| `connect mail domain` | mail | user | Yes | Native local multi-mailbox SMTP testing: domain. |
+| `connect mail mailbox` | mail | user | Yes | Native local multi-mailbox SMTP testing: mailbox. |
+| `connect mail alias` | mail | user | Yes | Native local multi-mailbox SMTP testing: alias. |
+| `connect mail messages` | mail | user | Yes | Native local multi-mailbox SMTP testing: messages. |
 | `connect monitor list` | monitoring | user | Yes | Health check monitoring: list. |
 | `connect monitor add` | monitoring | user | Yes | Health check monitoring: add. |
 | `connect monitor remove` | monitoring | user | Yes | Health check monitoring: remove. |

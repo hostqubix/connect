@@ -28,6 +28,7 @@ const CATEGORY_TABLE_MAP: Record<string, { table: string; dateColumn: string }> 
   authentication_logs: { table: 'authentication_logs', dateColumn: 'created_at' },
   security_logs: { table: 'security_logs', dateColumn: 'created_at' },
   audit_logs: { table: 'audit_logs', dateColumn: 'created_at' },
+  mail_messages: { table: 'mail_messages', dateColumn: 'received_at' },
 };
 
 export function collectStorageOverview() {
@@ -49,6 +50,9 @@ export function collectStorageOverview() {
     'process_logs',
     'installation_logs',
     'synchronization_runs',
+    'mail_messages',
+    'mail_attachments',
+    'mail_events',
   ];
 
   const tableCounts: Array<{ table: string; rowCount: number }> = [];

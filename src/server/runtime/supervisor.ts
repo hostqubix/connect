@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { getInstalledPackageRoot, getInstalledVersion } from '@/config/version';
-import { DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_WEB_PORT } from '@/config/constants';
+import { DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_MAIL_PORT, DEFAULT_WEB_PORT } from '@/config/constants';
 import { ensureDatabaseReady } from '@/server/database/migrate';
 import { loadOrInitializeMasterKey } from '@/server/encryption/key-store';
 import { isPidAlive, terminatePidGracefully } from '@/server/platforms';
@@ -16,7 +16,7 @@ export interface ProcessIdentity {
 }
 
 export interface ManagedComponentState {
-  name: 'web' | 'worker' | 'gateway';
+  name: 'web' | 'worker' | 'gateway' | 'mail';
   pid: number | null;
   status: 'starting' | 'running' | 'restarting' | 'crashed' | 'stopped';
   restarts: number;
@@ -32,12 +32,13 @@ export interface RuntimeMetadata {
   host: string;
   webPort: number;
   gatewayPort: number;
+  mailPort?: number;
   startedAt: string;
   lastHeartbeatAt: string;
   status: 'running' | 'stopping' | 'stopped' | 'degraded';
   dataDir: string;
   packageRoot: string;
-  components: Record<'web' | 'worker' | 'gateway', ManagedComponentState>;
+  components: Record<'web' | 'worker' | 'gateway' | 'mail', ManagedComponentState>;
 }
 
 export function getRuntimeMetadataPath(customDataDir?: string): string {
@@ -213,6 +214,7 @@ export interface SupervisorOptions {
   host?: string;
   webPort?: number;
   gatewayPort?: number;
+  mailPort?: number;
   dataDir?: string;
   packageRoot?: string;
   maxRestartsInWindow?: number;
@@ -221,7 +223,7 @@ export interface SupervisorOptions {
 
 /**
  * Runs the unified Connect Runtime Supervisor in the current process.
- * Manages Web, Worker, and Gateway with single-instance locking, heartbeat
+ * Manages Web, Worker, Gateway, and Mail with single-instance locking, heartbeat
  * reporting, bounded exponential backoff, crash-loop detection, and graceful shutdown.
  */
 export async function runSupervisor(options: SupervisorOptions = {}): Promise<void> {
@@ -229,6 +231,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
   const host = options.host || process.env.HOSTQUBIX_HOST || DEFAULT_HOST;
   const webPort = options.webPort || Number(process.env.HOSTQUBIX_WEB_PORT || DEFAULT_WEB_PORT);
   const gatewayPort = options.gatewayPort || Number(process.env.HOSTQUBIX_GATEWAY_PORT || DEFAULT_GATEWAY_PORT);
+  const mailPort = options.mailPort || Number(process.env.CONNECT_MAIL_PORT || DEFAULT_MAIL_PORT);
   const packageRoot = options.packageRoot || resolvePackageRoot();
   const maxRestartsInWindow = options.maxRestartsInWindow ?? 5;
   const crashWindowMs = options.crashWindowMs ?? 60_000;
@@ -245,6 +248,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
   const selfId = getProcessIdentity(process.pid);
   const now = new Date().toISOString();
 
+  const mailEnabled = process.env.CONNECT_MAIL_ENABLED !== 'false';
   const meta: RuntimeMetadata = {
     version: getInstalledVersion(),
     supervisorPid: process.pid,
@@ -252,6 +256,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
     host,
     webPort,
     gatewayPort,
+    mailPort,
     startedAt: now,
     lastHeartbeatAt: now,
     status: 'running',
@@ -269,6 +274,15 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
         startedAt: null,
         port: gatewayPort,
       },
+      mail: {
+        name: 'mail',
+        pid: null,
+        status: mailEnabled ? 'starting' : 'stopped',
+        restarts: 0,
+        lastError: null,
+        startedAt: null,
+        port: mailPort,
+      },
     },
   };
   writeRuntimeMetadata(meta, paths.root);
@@ -282,13 +296,15 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
     HOSTQUBIX_HOST: host,
     HOSTQUBIX_WEB_PORT: String(webPort),
     HOSTQUBIX_GATEWAY_PORT: String(gatewayPort),
+    CONNECT_MAIL_PORT: String(mailPort),
   };
 
-  const children = new Map<'web' | 'worker' | 'gateway', ChildProcess>();
-  const crashTimestamps: Record<'web' | 'worker' | 'gateway', number[]> = {
+  const children = new Map<'web' | 'worker' | 'gateway' | 'mail', ChildProcess>();
+  const crashTimestamps: Record<'web' | 'worker' | 'gateway' | 'mail', number[]> = {
     web: [],
     worker: [],
     gateway: [],
+    mail: [],
   };
   let stopping = false;
 
@@ -297,7 +313,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
     writeRuntimeMetadata(meta, paths.root);
   };
 
-  const spawnComponent = (name: 'web' | 'worker' | 'gateway') => {
+  const spawnComponent = (name: 'web' | 'worker' | 'gateway' | 'mail') => {
     if (stopping) return;
 
     const logFile = path.join(paths.logsDir, `${name}.log`);
@@ -326,6 +342,16 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
         return;
       }
       args = [workerBundle];
+    } else if (name === 'mail') {
+      const mailBundle = path.join(packageRoot, 'dist', 'processes', 'mail.js');
+      if (!fs.existsSync(mailBundle)) {
+        meta.components.mail.status = 'stopped';
+        meta.components.mail.lastError = `Mail bundle not found at ${mailBundle}`;
+        persist();
+        fs.closeSync(logFd);
+        return;
+      }
+      args = [mailBundle];
     } else {
       const gatewayBundle = path.join(packageRoot, 'dist', 'processes', 'gateway.js');
       if (!fs.existsSync(gatewayBundle)) {
@@ -364,7 +390,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
     child.once('exit', (code, signal) => {
       children.delete(name);
       meta.components[name].pid = null;
-      if (stopping) {
+      if (stopping || (name === 'mail' && code === 0)) {
         meta.components[name].status = 'stopped';
         persist();
         return;
@@ -397,11 +423,13 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
 
   spawnComponent('gateway');
   spawnComponent('worker');
+  if (mailEnabled) spawnComponent('mail');
   spawnComponent('web');
 
   console.log(`[connect-supervisor] Running (PID ${process.pid})`);
   console.log(`[connect-supervisor] Dashboard: http://${host}:${webPort}`);
   console.log(`[connect-supervisor] Gateway:   http://${host}:${gatewayPort}`);
+  console.log(`[connect-supervisor] Mail SMTP: ${mailEnabled ? `${host}:${mailPort}` : 'disabled'}`);
 
   await new Promise<void>((resolve) => {
     const shutdown = (signal: string) => {
@@ -428,6 +456,7 @@ export async function runSupervisor(options: SupervisorOptions = {}): Promise<vo
         meta.components.web.status = 'stopped';
         meta.components.worker.status = 'stopped';
         meta.components.gateway.status = 'stopped';
+        meta.components.mail.status = 'stopped';
         persist();
         releaseRuntimeLock(paths.root);
         resolve();

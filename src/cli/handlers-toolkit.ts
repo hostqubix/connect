@@ -55,6 +55,34 @@ import {
 } from '@/server/storage/maintenance';
 import { backups } from '@/server/database/schema';
 import { ensureAppDirectories, getAppPaths } from '@/server/storage/paths';
+import { getMailSettings } from '@/server/mail/settings';
+import { sendLocalTestEmail } from '@/server/mail/sender';
+import {
+  clearAllMailMessages,
+  deleteMailMessage,
+  getMailMessageDetail,
+  getMailStats,
+  listMailMessages,
+} from '@/server/mail/storage';
+import {
+  createMailAlias,
+  createMailDomain,
+  createMailbox,
+  deleteMailAlias,
+  deleteMailDomain,
+  getMailDomain,
+  getMailbox,
+  listMailAliases,
+  listMailDomains,
+  listMailboxes,
+} from '@/server/mail/routing';
+import {
+  clearMailboxInbox,
+  deleteMailboxSafely,
+  listMailLogs,
+} from '@/server/mail/deliveries';
+import { isPortListening, readRuntimeMetadata } from '@/server/runtime/supervisor';
+import { isPidAlive, terminatePidGracefully } from '@/server/platforms';
 import { confirmAction, printOutput, statusTag } from './output';
 
 export async function handleToolkitCommand(
@@ -638,6 +666,340 @@ export async function handleToolkitCommand(
       if (!ok) return true;
       const deleted = deleteBackupRecord(id);
       printOutput({ deleted }, deleted ? `Deleted backup ${id}.` : `Backup ${id} not found.`, flags);
+      return true;
+    }
+  }
+
+  // MAIL
+  if (cmd === 'mail') {
+    const settings = getMailSettings();
+    const checkHost = settings.host === '0.0.0.0' || settings.host === '::' ? '127.0.0.1' : settings.host;
+
+    if (!sub || sub === 'status') {
+      const listening = settings.enabled ? await isPortListening(checkHost, settings.port, 500) : false;
+      const stats = getMailStats();
+      const meta = readRuntimeMetadata();
+      const data = {
+        enabled: settings.enabled,
+        listening,
+        host: settings.host,
+        port: settings.port,
+        tlsMode: settings.tlsMode,
+        authMode: settings.authMode,
+        pid: meta?.components?.mail?.pid ?? null,
+        stats,
+      };
+      printOutput(
+        data,
+        [
+          `Connect Mail SMTP (${settings.host}:${settings.port})`,
+          `  Enabled:   ${settings.enabled}`,
+          `  Listening: ${listening}`,
+          `  TLS/Auth:  ${settings.tlsMode} / ${settings.authMode}`,
+          `  Messages:  ${stats.totalMessages} (${stats.unreadCount} unread, ${stats.receivedToday} today)`,
+          `  Storage:   ${(stats.storageBytes / 1024).toFixed(1)} KiB`,
+        ].join('\n'),
+        flags,
+      );
+      return true;
+    }
+
+    if (sub === 'start' || sub === 'stop' || sub === 'restart') {
+      const meta = readRuntimeMetadata();
+      const mailPid = meta?.components?.mail?.pid ?? null;
+      if (sub === 'stop' || sub === 'restart') {
+        if (mailPid && isPidAlive(mailPid)) {
+          terminatePidGracefully(mailPid, Boolean(flags.force));
+          await new Promise((r) => setTimeout(r, 800));
+        }
+        if (sub === 'stop') {
+          printOutput({ stopped: true, port: settings.port }, 'Requested connect-mail stop (if supervised, runtime restarts unless disabled in settings).', flags);
+          return true;
+        }
+      }
+      const listening = await isPortListening(checkHost, settings.port, 500);
+      if (listening) {
+        printOutput({ running: true, host: settings.host, port: settings.port }, `Connect Mail is already listening on ${settings.host}:${settings.port}.`, flags);
+        return true;
+      }
+      const mailBundle = path.join(path.resolve(__dirname, '..'), 'processes', 'mail.js');
+      if (!fs.existsSync(mailBundle)) {
+        process.stderr.write(`Mail bundle not found at ${mailBundle}. Run \`npm run build\`.\n`);
+        process.exitCode = 1;
+        return true;
+      }
+      const { spawn } = await import('node:child_process');
+      const paths = ensureAppDirectories();
+      const logFd = fs.openSync(path.join(paths.logsDir, 'mail.log'), 'a', 0o600);
+      const child = spawn(process.execPath, [mailBundle], {
+        detached: true,
+        shell: false,
+        stdio: ['ignore', logFd, logFd],
+        env: { ...process.env, CONNECT_HOME: paths.root },
+      });
+      fs.closeSync(logFd);
+      child.unref();
+      let ready = false;
+      for (let i = 0; i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (await isPortListening(checkHost, settings.port, 400)) {
+          ready = true;
+          break;
+        }
+      }
+      printOutput({ started: true, ready, pid: child.pid, host: settings.host, port: settings.port }, `Started connect-mail (PID ${child.pid}) on ${settings.host}:${settings.port} (ready=${ready}).`, flags);
+      if (!ready) process.exitCode = 1;
+      return true;
+    }
+
+    if (sub === 'inbox' || sub === 'list') {
+      const res = listMailMessages({
+        search: typeof flags.search === 'string' ? flags.search : undefined,
+        unreadOnly: Boolean(flags.unread),
+        starredOnly: Boolean(flags.starred),
+        limit: typeof flags.limit === 'string' ? Number(flags.limit) : 25,
+      });
+      printOutput(
+        res,
+        res.messages.length === 0
+          ? 'Inbox is empty.'
+          : res.messages
+              .map((m) => `${m.isRead ? ' ' : '*'} ${m.id.slice(0, 8)}  ${(m.fromAddress || m.smtpEnvelopeFrom || '?').padEnd(24)}  ${m.subject || '(no subject)'}`)
+              .join('\n'),
+        flags,
+      );
+      return true;
+    }
+
+    if (sub === 'show') {
+      const id = rest[0];
+      if (!id) {
+        process.stderr.write('Usage: connect mail show <id>\n');
+        process.exitCode = 2;
+        return true;
+      }
+      const list = listMailMessages({ limit: 200 }).messages;
+      const resolvedId = list.find((m) => m.id === id || m.id.startsWith(id))?.id ?? id;
+      const detail = getMailMessageDetail(resolvedId);
+      if (!detail) {
+        process.stderr.write(`Message "${id}" not found.\n`);
+        process.exitCode = 1;
+        return true;
+      }
+      printOutput(
+        detail,
+        [
+          `Subject: ${detail.subject || '(no subject)'}`,
+          `From:    ${detail.fromHeader || detail.smtpEnvelopeFrom}`,
+          `To:      ${detail.toHeader || detail.smtpEnvelopeTo.join(', ')}`,
+          `Date:    ${detail.receivedAt}`,
+          `Size:    ${detail.sizeBytes} bytes (${detail.attachments.length} attachment(s))`,
+          `Score:   ${detail.analysis.score}/100`,
+          '',
+          detail.textBody || detail.snippet || '(no text body)',
+        ].join('\n'),
+        flags,
+      );
+      return true;
+    }
+
+    if (sub === 'delete') {
+      const id = rest[0];
+      if (!id) {
+        process.stderr.write('Usage: connect mail delete <id>\n');
+        process.exitCode = 2;
+        return true;
+      }
+      const list = listMailMessages({ limit: 200 }).messages;
+      const resolvedId = list.find((m) => m.id === id || m.id.startsWith(id))?.id ?? id;
+      const ok = await confirmAction(`Delete captured email ${resolvedId}?`, Boolean(flags.yes));
+      if (!ok) return true;
+      const deleted = deleteMailMessage(resolvedId);
+      printOutput({ deleted, id: resolvedId }, deleted ? `Deleted email ${resolvedId}.` : `Email ${resolvedId} not found.`, flags);
+      if (!deleted) process.exitCode = 1;
+      return true;
+    }
+
+    if (sub === 'clear') {
+      const ok = await confirmAction('Permanently delete ALL captured local emails and attachments?', Boolean(flags.yes));
+      if (!ok) return true;
+      const res = clearAllMailMessages();
+      printOutput(res, `Cleared ${res.deleted} email(s).`, flags);
+      return true;
+    }
+
+    if (sub === 'stats') {
+      const stats = getMailStats();
+      printOutput(stats, JSON.stringify(stats, null, 2), flags);
+      return true;
+    }
+
+    if (sub === 'test') {
+      const kind = (typeof flags.kind === 'string' ? flags.kind : 'multipart') as 'text' | 'html' | 'attachment' | 'multipart';
+      const to = typeof flags.to === 'string' ? flags.to : 'developer@example.test';
+      const from = typeof flags.from === 'string' ? flags.from : 'sender@example.test';
+      const res = await sendLocalTestEmail({ kind, from, to });
+      printOutput(res, `Sent test email (${kind}) to ${res.host}:${res.port} (messageId=${res.messageId}).`, flags);
+      return true;
+    }
+
+    if (sub === 'config') {
+      printOutput(settings, JSON.stringify(settings, null, 2), flags);
+      return true;
+    }
+
+    if (sub === 'logs') {
+      const logs = listMailLogs({
+        severity: typeof flags.severity === 'string' ? flags.severity : undefined,
+        eventType: typeof flags.type === 'string' ? flags.type : undefined,
+        limit: typeof flags.limit === 'string' ? Number(flags.limit) : 50,
+      });
+      printOutput(
+        logs,
+        logs.events.length === 0
+          ? 'No mail events recorded.'
+          : logs.events.map((e) => `${e.createdAt} [${e.severity.toUpperCase()}] ${e.eventType}: ${e.summary}`).join('\n'),
+        flags,
+      );
+      return true;
+    }
+
+    if (sub === 'domain') {
+      const action = rest[0] || 'list';
+      if (action === 'list') {
+        const domains = listMailDomains();
+        printOutput({ domains }, domains.map((d) => `- ${d.name}${d.isDefault ? ' (default)' : ''}  mailboxes=${d.mailboxCount} policy=${d.unknownRecipientPolicy}`).join('\n'), flags);
+        return true;
+      }
+      if (action === 'create') {
+        const name = rest[1];
+        if (!name) { process.stderr.write('Usage: connect mail domain create <domain>\n'); process.exitCode = 2; return true; }
+        const dom = createMailDomain({ name });
+        printOutput(dom, `Created local email domain: ${dom.name}`, flags);
+        return true;
+      }
+      if (action === 'delete') {
+        const name = rest[1];
+        if (!name) { process.stderr.write('Usage: connect mail domain delete <domain>\n'); process.exitCode = 2; return true; }
+        const dom = getMailDomain(name);
+        if (!dom) { process.stderr.write(`Domain "${name}" not found.\n`); process.exitCode = 1; return true; }
+        const ok = await confirmAction(`Delete domain "${dom.name}"?`, Boolean(flags.yes));
+        if (!ok) return true;
+        const res = deleteMailDomain(dom.id);
+        printOutput(res, res.ok ? `Deleted domain ${dom.name}.` : res.error || 'Failed.', flags);
+        if (!res.ok) process.exitCode = 1;
+        return true;
+      }
+    }
+
+    if (sub === 'mailbox') {
+      const action = rest[0] || 'list';
+      if (action === 'list') {
+        const mbs = listMailboxes();
+        printOutput({ mailboxes: mbs }, mbs.map((m) => `- ${m.address.padEnd(30)} ${m.displayName}  msgs=${m.totalMessages} unread=${m.unreadCount}`).join('\n'), flags);
+        return true;
+      }
+      if (action === 'create') {
+        const addr = rest[1] || '';
+        const [user, domName] = addr.split('@');
+        if (!user || !domName) { process.stderr.write('Usage: connect mail mailbox create <user@domain.test>\n'); process.exitCode = 2; return true; }
+        const dom = getMailDomain(domName) ?? createMailDomain({ name: domName });
+        const displayName = typeof flags.name === 'string' ? flags.name : user;
+        const mb = createMailbox({ displayName, username: user, domainId: dom.id });
+        printOutput(mb, `Created mailbox ${mb.address} (${mb.displayName})`, flags);
+        return true;
+      }
+      if (action === 'show') {
+        const mb = getMailbox(rest[1] || '');
+        if (!mb) { process.stderr.write('Mailbox not found.\n'); process.exitCode = 1; return true; }
+        printOutput(mb, `${mb.displayName} <${mb.address}>\n  Status: ${mb.status}\n  Messages: ${mb.totalMessages} (${mb.unreadCount} unread)\n  Storage: ${(mb.storageBytes / 1024).toFixed(1)} KiB`, flags);
+        return true;
+      }
+      if (action === 'clear') {
+        const mb = getMailbox(rest[1] || '');
+        if (!mb) { process.stderr.write('Mailbox not found.\n'); process.exitCode = 1; return true; }
+        const ok = await confirmAction(`Clear all messages from ${mb.address}?`, Boolean(flags.yes));
+        if (!ok) return true;
+        const res = clearMailboxInbox(mb.id, true);
+        printOutput(res, `Cleared ${res.deleted} delivery(ies) from ${mb.address}.`, flags);
+        return true;
+      }
+      if (action === 'delete') {
+        const mb = getMailbox(rest[1] || '');
+        if (!mb) { process.stderr.write('Mailbox not found.\n'); process.exitCode = 1; return true; }
+        const ok = await confirmAction(`Delete mailbox ${mb.address}?`, Boolean(flags.yes));
+        if (!ok) return true;
+        const res = deleteMailboxSafely(mb.id);
+        printOutput(res, res.ok ? `Deleted mailbox ${mb.address}.` : res.error || 'Failed.', flags);
+        if (!res.ok) process.exitCode = 1;
+        return true;
+      }
+    }
+
+    if (sub === 'alias') {
+      const action = rest[0] || 'list';
+      if (action === 'list') {
+        const aliases = listMailAliases();
+        printOutput({ aliases }, aliases.length ? aliases.map((a) => `- ${a.address} -> ${a.targetMailboxAddress}`).join('\n') : 'No aliases configured.', flags);
+        return true;
+      }
+      if (action === 'create') {
+        const [aliasAddr = '', targetAddr = ''] = [rest[1], rest[2]];
+        const [user, domName] = aliasAddr.split('@');
+        const targetMb = getMailbox(targetAddr);
+        if (!user || !domName || !targetMb) {
+          process.stderr.write('Usage: connect mail alias create <alias@domain.test> <target@domain.test>\n');
+          process.exitCode = 2;
+          return true;
+        }
+        const dom = getMailDomain(domName) ?? createMailDomain({ name: domName });
+        const alias = createMailAlias({ domainId: dom.id, username: user, targetMailboxId: targetMb.id });
+        printOutput(alias, `Created alias ${alias.address} -> ${alias.targetMailboxAddress}`, flags);
+        return true;
+      }
+      if (action === 'delete') {
+        const target = rest[1] || '';
+        const found = listMailAliases().find((a) => a.id === target || a.address === target.toLowerCase());
+        if (!found) { process.stderr.write('Alias not found.\n'); process.exitCode = 1; return true; }
+        deleteMailAlias(found.id);
+        printOutput({ deleted: true, id: found.id }, `Deleted alias ${found.address}.`, flags);
+        return true;
+      }
+    }
+
+    if (sub === 'messages') {
+      const action = rest[0] || 'list';
+      if (action === 'list') {
+        const res = listMailMessages({ limit: 25 });
+        printOutput(res, res.messages.length ? res.messages.map((m) => `${m.isRead ? ' ' : '*'} ${m.id.slice(0, 8)}  ${m.subject || '(no subject)'}`).join('\n') : 'No messages.', flags);
+        return true;
+      }
+      if (action === 'show' && rest[1]) {
+        const d = getMailMessageDetail(rest[1]);
+        if (!d) { process.stderr.write('Message not found.\n'); process.exitCode = 1; return true; }
+        printOutput(d, `${d.subject}\nFrom: ${d.fromHeader}\nTo: ${d.toHeader}\n\n${d.textBody || d.snippet}`, flags);
+        return true;
+      }
+      if (action === 'delete' && rest[1]) {
+        const ok = await confirmAction(`Delete message ${rest[1]}?`, Boolean(flags.yes));
+        if (!ok) return true;
+        const deleted = deleteMailMessage(rest[1]);
+        printOutput({ deleted }, deleted ? `Deleted ${rest[1]}.` : 'Message not found.', flags);
+        return true;
+      }
+    }
+
+    if (sub === 'doctor') {
+      const paths = getAppPaths();
+      const listening = settings.enabled ? await isPortListening(checkHost, settings.port, 500) : false;
+      const checks = [
+        { check: 'mail-enabled', status: settings.enabled ? 'PASS' : 'WARNING', message: settings.enabled ? 'Enabled' : 'Disabled in settings' },
+        { check: 'mail-listener', status: listening ? 'PASS' : settings.enabled ? 'WARNING' : 'SKIPPED', message: `${settings.host}:${settings.port} (${listening ? 'listening' : 'not listening'})` },
+        { check: 'mail-storage', status: fs.existsSync(paths.mailDir) ? 'PASS' : 'WARNING', message: paths.mailDir },
+        { check: 'localhost-default', status: !settings.allowRemote ? 'PASS' : 'WARNING', message: settings.allowRemote ? 'Remote binding enabled (ensure auth + TLS)' : 'Restricted to localhost' },
+        { check: 'relay-safety', status: !settings.relayEnabled ? 'PASS' : 'WARNING', message: settings.relayEnabled ? `Enabled (${settings.relayAllowlist.length} allowlisted recipients)` : 'Disabled (capture-only)' },
+      ];
+      printOutput({ checks }, checks.map((c) => `${statusTag(c.status)} ${c.check.padEnd(20)} ${c.message}`).join('\n'), flags);
       return true;
     }
   }

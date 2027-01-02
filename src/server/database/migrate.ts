@@ -7,6 +7,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import {
   DEFAULT_GATEWAY_PORT,
   DEFAULT_HOST,
+  DEFAULT_MAIL_PORT,
   DEFAULT_RETENTION_DAYS,
   PERMISSIONS,
   ROLE_PERMISSIONS,
@@ -171,6 +172,94 @@ export function seedSystemDefaults(sqlite: Database.Database): void {
       })
       .onConflictDoNothing()
       .run();
+
+    // Seed default local SMTP capture settings (localhost-only, capture-only)
+    db.insert(schema.mailSettings)
+      .values({
+        id: 'global',
+        enabled: process.env.CONNECT_MAIL_ENABLED !== 'false',
+        host: process.env.CONNECT_MAIL_HOST || DEFAULT_HOST,
+        port: Number(process.env.CONNECT_MAIL_PORT || DEFAULT_MAIL_PORT),
+        allowRemote: process.env.CONNECT_MAIL_ALLOW_REMOTE === 'true',
+        maxSizeMb: Number(process.env.CONNECT_MAIL_MAX_SIZE_MB || 25),
+        maxMessages: Number(process.env.CONNECT_MAIL_MAX_MESSAGES || 500),
+        retentionDays: Number(process.env.CONNECT_MAIL_RETENTION_DAYS || 30),
+        defaultDomainId: 'domain_default',
+      })
+      .onConflictDoNothing()
+      .run();
+
+    // Seed default local email domain and built-in Unassigned capture-all mailbox
+    db.insert(schema.mailDomains)
+      .values({
+        id: 'domain_default',
+        name: 'hostqubix.test',
+        status: 'active',
+        isDefault: true,
+        unknownRecipientPolicy: 'capture_all',
+        description: 'Default local development email domain (.test — never uses public DNS)',
+      })
+      .onConflictDoNothing()
+      .run();
+
+    db.insert(schema.mailMailboxes)
+      .values({
+        id: 'mailbox_unassigned',
+        domainId: 'domain_default',
+        username: 'unassigned',
+        address: 'unassigned@hostqubix.test',
+        displayName: 'Unassigned',
+        description: 'Built-in capture-all mailbox for legacy messages and unmatched local recipients.',
+        status: 'active',
+        isSystem: true,
+        retentionDays: 30,
+        maxMessages: 1000,
+        storageQuotaMb: 512,
+      })
+      .onConflictDoNothing()
+      .run();
+
+    // Non-destructive backfill: attach any legacy mail_messages without deliveries to Unassigned mailbox
+    const orphanMsgs = sqlite
+      .prepare(
+        `SELECT m.id, m.smtp_envelope_to_json, m.to_addresses_json, m.is_read, m.is_starred, m.tags_json, m.received_at
+         FROM mail_messages m
+         WHERE NOT EXISTS (SELECT 1 FROM mail_deliveries d WHERE d.message_id = m.id)`,
+      )
+      .all() as Array<{
+        id: string;
+        smtp_envelope_to_json: string;
+        to_addresses_json: string;
+        is_read: number;
+        is_starred: number;
+        tags_json: string;
+        received_at: string;
+      }>;
+    for (const msg of orphanMsgs) {
+      let rcpt = 'unassigned@hostqubix.test';
+      try {
+        const envList = JSON.parse(msg.smtp_envelope_to_json || '[]') as string[];
+        const toList = JSON.parse(msg.to_addresses_json || '[]') as string[];
+        rcpt = envList[0] || toList[0] || rcpt;
+      } catch {
+        // ignore
+      }
+      db.insert(schema.mailDeliveries)
+        .values({
+          id: `del_legacy_${msg.id}`,
+          messageId: msg.id,
+          mailboxId: 'mailbox_unassigned',
+          originalRecipient: rcpt,
+          resolvedRecipient: 'unassigned@hostqubix.test',
+          routingReason: 'legacy',
+          isRead: Boolean(msg.is_read),
+          isStarred: Boolean(msg.is_starred),
+          tagsJson: msg.tags_json || '[]',
+          deliveredAt: msg.received_at,
+        })
+        .onConflictDoNothing()
+        .run();
+    }
   })();
 }
 

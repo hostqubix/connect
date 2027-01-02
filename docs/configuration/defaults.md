@@ -31,3 +31,4 @@
 | `authentication_logs` | 90 |
 | `security_logs` | 180 |
 | `audit_logs` | 365 |
+| `mail_messages` | 30 |

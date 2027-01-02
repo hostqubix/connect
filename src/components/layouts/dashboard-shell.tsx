@@ -10,11 +10,14 @@ import {
   Cloud,
   Cpu,
   FolderGit2,
+  FlaskConical,
   Globe,
   HardDrive,
   HeartPulse,
+  Inbox,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Moon,
   Network,
@@ -24,6 +27,7 @@ import {
   Server,
   Settings,
   Shield,
+  SlidersHorizontal,
   Stethoscope,
   Sun,
   Terminal,
@@ -69,6 +73,18 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/devtools/api-client', label: 'API Client', icon: <Send className="h-4 w-4" /> },
       { href: '/devtools/webhooks', label: 'Webhooks', icon: <Webhook className="h-4 w-4" /> },
       { href: '/devtools/diagnostics', label: 'Diagnostics', icon: <Stethoscope className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Email',
+    items: [
+      { href: '/email', label: 'Email Overview', icon: <Mail className="h-4 w-4" /> },
+      { href: '/email/messages', label: 'All Messages', icon: <Inbox className="h-4 w-4" /> },
+      { href: '/email/mailboxes', label: 'Mailboxes', icon: <Send className="h-4 w-4" /> },
+      { href: '/email/domains', label: 'Domains & Aliases', icon: <Globe className="h-4 w-4" /> },
+      { href: '/email/testing', label: 'Testing Tools', icon: <FlaskConical className="h-4 w-4" /> },
+      { href: '/email/settings', label: 'SMTP Settings', icon: <SlidersHorizontal className="h-4 w-4" /> },
+      { href: '/email/logs', label: 'Email Logs', icon: <ScrollText className="h-4 w-4" /> },
     ],
   },
   {
@@ -159,8 +175,8 @@ export function DashboardShell({
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active =
-                  item.href === '/'
-                    ? pathname === '/'
+                  item.href === '/' || item.href === '/email'
+                    ? pathname === item.href
                     : pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
                   <li key={item.href}>

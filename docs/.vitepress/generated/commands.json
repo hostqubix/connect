@@ -427,6 +427,48 @@
       ]
     },
     {
+      "name": "clear",
+      "group": "lifecycle",
+      "description": "Interactively select and clear logs and received runtime data. Never deletes credentials, accounts, projects, or mailbox definitions.",
+      "syntax": "connect clear [--all] [--only <csv>] [--dry-run] [--yes] [--json]",
+      "options": [
+        {
+          "flag": "--all",
+          "description": "Select all safe clearable categories (non-interactive)"
+        },
+        {
+          "flag": "--only <csv>",
+          "description": "Comma-separated categories (logs,app_logs,audit_logs,cloudflare_logs,traffic,mail,webhooks,monitoring,jobs,cache)"
+        },
+        {
+          "flag": "--dry-run",
+          "description": "Preview what would be cleared without deleting anything"
+        },
+        {
+          "flag": "--yes, -y",
+          "description": "Skip confirmation prompt when using --all or --only"
+        }
+      ],
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/clear.html",
+      "examples": [
+        "connect clear",
+        "connect clear --dry-run",
+        "connect clear --only logs,mail,traffic --yes"
+      ],
+      "related": [
+        "reset",
+        "logs",
+        "backup create"
+      ]
+    },
+    {
       "name": "reset",
       "group": "lifecycle",
       "description": "Reset local Connect state (requires confirmation; never deletes project source code).",
@@ -2840,6 +2882,402 @@
       "related": [
         "gateway routes",
         "traffic list"
+      ]
+    },
+    {
+      "name": "mail status",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: status.",
+      "syntax": "connect mail status",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#status",
+      "examples": [
+        "connect mail status"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail start",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: start.",
+      "syntax": "connect mail start",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#start",
+      "examples": [
+        "connect mail start"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail stop",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: stop.",
+      "syntax": "connect mail stop",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#stop",
+      "examples": [
+        "connect mail stop"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail restart",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: restart.",
+      "syntax": "connect mail restart",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#restart",
+      "examples": [
+        "connect mail restart"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail inbox",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: inbox.",
+      "syntax": "connect mail inbox",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#inbox",
+      "examples": [
+        "connect mail inbox"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail list",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: list.",
+      "syntax": "connect mail list",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#list",
+      "examples": [
+        "connect mail list"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail show",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: show.",
+      "syntax": "connect mail show <id>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#show",
+      "examples": [
+        "connect mail show"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail delete",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: delete.",
+      "syntax": "connect mail delete <id>",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#delete",
+      "examples": [
+        "connect mail delete"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail clear",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: clear.",
+      "syntax": "connect mail clear",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#clear",
+      "examples": [
+        "connect mail clear"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail stats",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: stats.",
+      "syntax": "connect mail stats",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#stats",
+      "examples": [
+        "connect mail stats"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail test",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: test.",
+      "syntax": "connect mail test [--kind <text|html|attachment|multipart>] [--to <email>]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#test",
+      "examples": [
+        "connect mail test"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail config",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: config.",
+      "syntax": "connect mail config",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#config",
+      "examples": [
+        "connect mail config"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail logs",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: logs.",
+      "syntax": "connect mail logs",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#logs",
+      "examples": [
+        "connect mail logs"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail doctor",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: doctor.",
+      "syntax": "connect mail doctor",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#doctor",
+      "examples": [
+        "connect mail doctor"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail domain",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: domain.",
+      "syntax": "connect mail domain <list|create|delete> [name]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#domain",
+      "examples": [
+        "connect mail domain"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail mailbox",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: mailbox.",
+      "syntax": "connect mail mailbox <list|create|show|clear|delete> [address]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#mailbox",
+      "examples": [
+        "connect mail mailbox"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail alias",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: alias.",
+      "syntax": "connect mail alias <list|create|delete> [alias] [target]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#alias",
+      "examples": [
+        "connect mail alias"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
+      ]
+    },
+    {
+      "name": "mail messages",
+      "group": "mail",
+      "description": "Native local multi-mailbox SMTP testing: messages.",
+      "syntax": "connect mail messages <list|show|delete> [id]",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": "user",
+      "jsonSupport": true,
+      "docsPath": "cli/mail.html#messages",
+      "examples": [
+        "connect mail messages"
+      ],
+      "related": [
+        "mail status",
+        "mail mailbox list",
+        "mail domain list"
       ]
     },
     {

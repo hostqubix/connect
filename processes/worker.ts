@@ -16,6 +16,7 @@ import {
 import { logApplication } from '@/server/logging/logger';
 import { runDueHealthChecks } from '@/server/monitoring/engine';
 import { reconcileProjectProcesses, upsertManagedProcessState } from '@/server/processes/supervisor';
+import { runMailRetentionCleanup } from '@/server/mail/storage';
 import { createConsistentBackup, runRetentionCleanup } from '@/server/storage/maintenance';
 import { ensureAppDirectories } from '@/server/storage/paths';
 import { synchronizeCloudflareConnection } from '@/server/synchronization/engine';
@@ -151,6 +152,7 @@ async function main() {
       }
       if (now - lastRetention > 6 * 3_600_000) {
         runRetentionCleanup();
+        runMailRetentionCleanup();
         lastRetention = now;
       }
     } catch (err) {
