@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.5 (2027-01-02)
+
+### Added
+- feat: native multi-mailbox Connect Mail V2, Ink 7 interactive TUI, and safe connect clear (af87021)
+
 ## 1.4.4 (2027-01-01)
 
 ### Documentation
