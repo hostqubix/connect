@@ -5,9 +5,6 @@ hero:
   name: HostQubix Connect
   text: The all-in-one local development control center.
   tagline: Projects, Cloudflare Tunnels, DNS, ports, local domains, HTTPS, reverse proxy traffic inspection, API client, webhooks, monitoring, queue, native services, and automated releases — in one CLI and dashboard.
-  image:
-    src: /connect-logo.png
-    alt: HostQubix Connect
   actions:
     - theme: brand
       text: Quick Start
@@ -45,7 +42,7 @@ connect doctor
 connect start
 ```
 
-> **Publication note:** `@hostqubix/connect` and `https://hostqubix.github.io/connect/` reflect the configured release and GitHub Pages targets. Until the repository owner authorizes the first npm release and Pages deployment, build and run from the source checkout.
+> **Package & Docs:** `@hostqubix/connect` is published on [npmjs.com](https://www.npmjs.com/package/@hostqubix/connect) with provenance via GitHub Actions OIDC Trusted Publishing. Include `-g` to install the global `connect` CLI.
 
 ## Supported Platforms
 

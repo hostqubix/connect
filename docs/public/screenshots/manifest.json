@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T15:25:05.502Z",
+  "generatedAt": "2027-01-02T08:28:59.913Z",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -19,6 +19,86 @@
       "category": "Onboarding",
       "caption": "First-time setup wizard (light theme)",
       "alt": "First-time setup wizard (light theme)",
+      "theme": "light"
+    },
+    {
+      "file": "overview/dashboard-dark.png",
+      "src": "/screenshots/overview/dashboard-dark.png",
+      "category": "Overview",
+      "caption": "Control Center Overview (dark theme)",
+      "alt": "Control Center Overview (dark theme)",
+      "theme": "dark"
+    },
+    {
+      "file": "overview/dashboard-light.png",
+      "src": "/screenshots/overview/dashboard-light.png",
+      "category": "Overview",
+      "caption": "Control Center Overview (light theme)",
+      "alt": "Control Center Overview (light theme)",
+      "theme": "light"
+    },
+    {
+      "file": "email/overview-dark.png",
+      "src": "/screenshots/email/overview-dark.png",
+      "category": "Email",
+      "caption": "Connect Mail V2 Overview (dark theme)",
+      "alt": "Connect Mail V2 Overview (dark theme)",
+      "theme": "dark"
+    },
+    {
+      "file": "email/overview-light.png",
+      "src": "/screenshots/email/overview-light.png",
+      "category": "Email",
+      "caption": "Connect Mail V2 Overview (light theme)",
+      "alt": "Connect Mail V2 Overview (light theme)",
+      "theme": "light"
+    },
+    {
+      "file": "email/mailboxes-dark.png",
+      "src": "/screenshots/email/mailboxes-dark.png",
+      "category": "Email",
+      "caption": "Multi-Mailbox Management (dark theme)",
+      "alt": "Multi-Mailbox Management (dark theme)",
+      "theme": "dark"
+    },
+    {
+      "file": "email/mailboxes-light.png",
+      "src": "/screenshots/email/mailboxes-light.png",
+      "category": "Email",
+      "caption": "Multi-Mailbox Management (light theme)",
+      "alt": "Multi-Mailbox Management (light theme)",
+      "theme": "light"
+    },
+    {
+      "file": "email/messages-dark.png",
+      "src": "/screenshots/email/messages-dark.png",
+      "category": "Email",
+      "caption": "All Captured Messages (dark theme)",
+      "alt": "All Captured Messages (dark theme)",
+      "theme": "dark"
+    },
+    {
+      "file": "email/messages-light.png",
+      "src": "/screenshots/email/messages-light.png",
+      "category": "Email",
+      "caption": "All Captured Messages (light theme)",
+      "alt": "All Captured Messages (light theme)",
+      "theme": "light"
+    },
+    {
+      "file": "email/settings-dark.png",
+      "src": "/screenshots/email/settings-dark.png",
+      "category": "Email",
+      "caption": "SMTP Capture Settings (dark theme)",
+      "alt": "SMTP Capture Settings (dark theme)",
+      "theme": "dark"
+    },
+    {
+      "file": "email/settings-light.png",
+      "src": "/screenshots/email/settings-light.png",
+      "category": "Email",
+      "caption": "SMTP Capture Settings (light theme)",
+      "alt": "SMTP Capture Settings (light theme)",
       "theme": "light"
     }
   ]
