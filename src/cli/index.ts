@@ -5,6 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import { APP_NAME, APP_VERSION, DEFAULT_GATEWAY_PORT, DEFAULT_HOST, DEFAULT_MAIL_PORT, DEFAULT_WEB_PORT } from '@/config/constants';
 import {
+  checkNodeCompatibility,
   getInstalledPackageRoot,
   resolveInstalledCliEntrypoint,
   resolvePackageMetadata,
@@ -223,6 +224,25 @@ function printHelp(topic?: string): void {
   if (topic) {
     const def = findCommandDef(topic);
     if (!def) {
+      const subcommands = CLI_COMMANDS.filter((c) => c.name.startsWith(`${topic} `));
+      if (subcommands.length > 0) {
+        process.stdout.write(
+          [
+            `connect ${topic} — ${subcommands.length} subcommand(s)`,
+            '',
+            'Usage:',
+            `  connect ${topic} <subcommand> [options]`,
+            '',
+            'Subcommands:',
+            ...subcommands.map((c) => `  ${c.name.padEnd(24)} ${c.description}`),
+            '',
+            `Run \`connect help ${topic} <subcommand>\` for detailed usage.`,
+            `Documentation: ${buildDocsUrl(subcommands[0]!.docsPath.split('#')[0])}`,
+            '',
+          ].join('\n'),
+        );
+        return;
+      }
       process.stdout.write(`Unknown command "${topic}". Run \`connect --help\` for available commands.\n`);
       process.exitCode = 2;
       return;
@@ -326,6 +346,17 @@ async function main() {
 
   if (!cmd || cmd === 'help' || (flags.help && cmd !== 'docs')) {
     printHelp(cmd === 'help' ? positionals.slice(1).join(' ') : cmd && cmd !== 'help' ? `${cmd}${sub ? ` ${sub}` : ''}` : undefined);
+    return;
+  }
+
+  const nodeCompat = checkNodeCompatibility();
+  if (!nodeCompat.ok && cmd !== 'doctor') {
+    printOutput(
+      { ok: false, error: nodeCompat.message, nodeVersion: nodeCompat.version, minMajor: nodeCompat.minMajor },
+      `Error: ${nodeCompat.message}`,
+      flags,
+    );
+    process.exitCode = 1;
     return;
   }
 
@@ -945,7 +976,9 @@ async function main() {
     } else if (process.stdin.isTTY && process.stdout.isTTY && !flags.json) {
       const tuiBundlePath = path.resolve(__dirname, 'tui.mjs');
       if (!fs.existsSync(tuiBundlePath)) {
-        process.stderr.write('TUI bundle not found. Run `npm run build:processes` or pass --all / --only.\n');
+        process.stderr.write(
+          'Interactive TUI bundle not found in this installation. Reinstall @hostqubix/connect (`npm install -g @hostqubix/connect`), run `npm run build:processes` from a source checkout, or pass --all / --only.\n',
+        );
         process.exitCode = 1;
         return;
       }

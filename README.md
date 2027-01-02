@@ -14,13 +14,55 @@
 
 <p align="center">
   <a href="https://github.com/hostqubix/connect"><img src="https://img.shields.io/badge/source-hostqubix%2Fconnect-1d6ee0" alt="Repository" /></a>
-  <img src="https://img.shields.io/badge/version-1.4.2-18b0d4" alt="Version 1.4.2" />
+  <a href="https://www.npmjs.com/package/@hostqubix/connect"><img src="https://img.shields.io/npm/v/@hostqubix/connect?color=18b0d4&amp;label=version" alt="npm version" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D24.0.0-339933" alt="Node.js >=24" />
   <a href="https://www.npmjs.com/package/@hostqubix/connect"><img src="https://img.shields.io/badge/npm-%40hostqubix%2Fconnect-cb3837" alt="npm package" /></a>
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" />
 </p>
 
 > **Package & Docs Status:** `@hostqubix/connect` is publicly published under the MIT license via npmjs.com (GitHub Actions OIDC Trusted Publishing with provenance). Full documentation is live at [https://hostqubix.github.io/connect/](https://hostqubix.github.io/connect/).
+
+## Install HostQubix Connect
+
+**Global installation (recommended)**
+
+> **Note:** The npmjs.com sidebar install box defaults to `npm i @hostqubix/connect`. Always include `-g` to install the `connect` CLI globally so it works from any directory.
+
+```bash
+npm install -g @hostqubix/connect
+```
+
+**Verify installation**
+
+```bash
+connect --version
+```
+
+**Start Connect**
+
+```bash
+connect doctor
+connect start
+```
+
+**Open the dashboard**
+
+```text
+http://127.0.0.1:3080
+```
+
+**Update**
+
+```bash
+npm update -g @hostqubix/connect
+```
+
+**Uninstall**
+
+```bash
+connect uninstall                # Stop & remove service (preserves user data)
+npm uninstall -g @hostqubix/connect
+```
 
 ## Quick Navigation
 
@@ -64,13 +106,15 @@ HostQubix Connect is a **local-first, single-user developer control center** tha
 
 ## Installation
 
-### Global npm installation (once published to npm)
+### Global npm installation (recommended)
 
 ```bash
 npm install -g @hostqubix/connect
 ```
 
-### From source checkout
+Requires **Node.js `>= 24.0.0`**. See the [Installation Guide](docs/getting-started/installation.md) for Windows PowerShell, macOS, Linux, and global `PATH` troubleshooting.
+
+### From source checkout (contributors)
 
 ```bash
 git clone https://github.com/hostqubix/connect.git
@@ -91,6 +135,7 @@ Open **http://127.0.0.1:3080** in your browser.
 
 - `connect-web`: `http://127.0.0.1:3080`
 - `connect-gateway`: `http://127.0.0.1:9080`
+- `connect-mail`: `127.0.0.1:1025` (local SMTP capture)
 - `connect-worker`: background queue, monitoring, sync, retention, backups
 
 ## Everyday Commands
@@ -101,8 +146,10 @@ connect stop                        # Graceful shutdown
 connect restart                     # Restart runtime
 connect status                      # Runtime, service, DB, and queue status
 connect doctor                      # Run health & environment diagnostics
+connect logs                        # Interactive terminal UI & live logs
+connect mail                        # Manage local SMTP server & mailboxes
+connect clear                       # Interactive data cleanup (preserves credentials)
 connect update --check              # Check for newer releases
-connect logs --component worker     # Inspect component logs
 connect queue status                # Persistent queue overview
 connect ports list                  # Discover listening local ports
 connect diagnostics export          # Export diagnostic JSON report
@@ -133,6 +180,7 @@ flowchart TD
     WEB["Web Dashboard & API (127.0.0.1:3080)"]
     WRK["Worker & Persistent Queue"]
     GW["Gateway Reverse Proxy (127.0.0.1:9080)"]
+    MAIL["Connect Mail SMTP (127.0.0.1:1025)"]
     DB["SQLite (WAL) + Encrypted Credentials"]
     CF["Managed cloudflared Connectors"]
 
@@ -140,10 +188,12 @@ flowchart TD
     SUP --> WEB
     SUP --> WRK
     SUP --> GW
+    SUP --> MAIL
     SUP --> CF
     WEB --> DB
     WRK --> DB
     GW --> DB
+    MAIL --> DB
 ```
 
 See [System Architecture](docs/architecture/system-architecture.md) for full details.

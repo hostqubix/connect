@@ -35,6 +35,7 @@
     "!.next/cache/",
     "!.next/dev/",
     "!.next/diagnostics/",
+    "!.next/types/",
     "drizzle/",
     "public/",
     "resources/",
@@ -93,7 +94,8 @@
     "test:security": "vitest run tests/security",
     "test:performance": "vitest run tests/performance",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:package": "node scripts/verify-installed-package.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.1.2",

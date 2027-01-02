@@ -84,22 +84,10 @@ jobs:
           echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Install and verify exact tarball outside repository (path with spaces)
+      - name: Install and verify exact tarball globally outside repository (path with spaces)
         run: |
-          VERSION="${{ steps.pack.outputs.version }}"
           TARBALL="$PWD/${{ steps.pack.outputs.tarball }}"
-          TEST_DIR="/tmp/connect verify tarball"
-          rm -rf "$TEST_DIR"
-          mkdir -p "$TEST_DIR"
-          (
-            cd "$TEST_DIR"
-            npm init -y > /dev/null
-            npm install --no-audit --no-fund "$TARBALL"
-            ACTUAL=$(node "./node_modules/@hostqubix/connect/dist/cli/index.js" --version | tr -d '[:space:]')
-            echo "Installed tarball CLI reports: $ACTUAL (expected: $VERSION)"
-            test "$ACTUAL" = "$VERSION"
-          )
-          rm -rf "$TEST_DIR"
+          node scripts/verify-installed-package.mjs --tarball "$TARBALL"
 
       - name: Publish exact validated tarball via npm Trusted Publishing (OIDC)
         run: |

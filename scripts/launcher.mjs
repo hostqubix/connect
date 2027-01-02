@@ -125,12 +125,14 @@ async function main() {
     const needsBuild =
       !fs.existsSync('.next/BUILD_ID') ||
       !fs.existsSync('dist/processes/worker.js') ||
-      !fs.existsSync('dist/processes/gateway.js');
+      !fs.existsSync('dist/processes/gateway.js') ||
+      !fs.existsSync('dist/processes/mail.js') ||
+      !fs.existsSync('dist/cli/tui.mjs');
 
     if (needsBuild) {
       console.log('[Connect] Production build not found; building automatically…');
       const nextBin = binPath('next');
-      const b1 = spawnSync(nextBin, ['build'], { env: sharedEnv, stdio: 'inherit' });
+      const b1 = spawnSync(nextBin, ['build', '--webpack'], { env: sharedEnv, stdio: 'inherit' });
       if (b1.status !== 0) {
         console.error('[Connect] Next.js production build failed.');
         process.exit(b1.status ?? 1);

@@ -2,6 +2,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const EXPECTED_PACKAGE_NAME = '@hostqubix/connect';
+export const MIN_SUPPORTED_NODE_MAJOR = 24;
+
+export interface NodeCompatibilityResult {
+  ok: boolean;
+  version: string;
+  major: number;
+  minMajor: number;
+  message: string;
+}
+
+/**
+ * Verifies the executing Node.js runtime meets package.json engines.node (>=24.0.0).
+ */
+export function checkNodeCompatibility(rawVersion: string = process.versions.node): NodeCompatibilityResult {
+  const clean = rawVersion.replace(/^v/i, '').trim();
+  const major = Number.parseInt(clean.split('.')[0] ?? '', 10);
+  const validMajor = Number.isFinite(major) ? major : 0;
+  const ok = validMajor >= MIN_SUPPORTED_NODE_MAJOR;
+  return {
+    ok,
+    version: clean,
+    major: validMajor,
+    minMajor: MIN_SUPPORTED_NODE_MAJOR,
+    message: ok
+      ? `Node.js v${clean} meets requirement (>=${MIN_SUPPORTED_NODE_MAJOR}.0.0).`
+      : `HostQubix Connect requires Node.js >=${MIN_SUPPORTED_NODE_MAJOR}.0.0 (detected v${clean}). Upgrade Node.js and retry.`,
+  };
+}
 
 export interface PackageMetadata {
   name: string;
