@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.7 (2027-01-02)
+
+### Added
+- feat(dev): add ./connect local wrapper and document dev-mode usage (5ea8dcf)
+
 ## 1.4.6 (2027-01-02)
 
 ### Fixed

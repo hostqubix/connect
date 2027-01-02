@@ -1,13 +1,13 @@
 {
-  "current": "1.4.6",
+  "current": "1.4.7",
   "siteUrl": "https://hostqubix.github.io/connect/",
   "base": "/connect/",
   "versions": [
     {
-      "label": "v1.4.6 (latest)",
-      "version": "1.4.6",
+      "label": "v1.4.7 (latest)",
+      "version": "1.4.7",
       "link": "/connect/"
     }
   ],
-  "generatedAt": "2027-01-02T08:06:18.234Z"
+  "generatedAt": "2027-01-02T08:25:45.904Z"
 }
